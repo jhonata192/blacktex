@@ -27,7 +27,7 @@ INSTALL_COMMIT=""
 # official repository's main line) or main (every commit). An explicit choice is persisted.
 CHANNEL="${BLACKEX_INSTALL_CHANNEL:-}"
 INSTALL_DIR="${BLACKEX_INSTALL_DIR:-}"
-BLACKEX_HOME="${BLACKEX_HOME:-$HOME/.blackex}"
+BLACKEX_HOME="${BLACKEX_HOME:-$HOME/.blacktex}"
 STAGE=""
 WANT_MANIFEST=false
 JSON=false
@@ -961,7 +961,7 @@ stage_repository() {
         # Phase lines ("Receiving objects: 42%") feed the status line; git
         # prints none to a pipe unless asked.
         if quiet_output; then progress=(--progress); fi
-        staged="$(mktemp -d "$(dirname "$INSTALL_DIR")/.blackex-clone-XXXXXX")" || fail "cannot stage clone" filesystem_error
+        staged="$(mktemp -d "$(dirname "$INSTALL_DIR")/.blacktex-clone-XXXXXX")" || fail "cannot stage clone" filesystem_error
         for attempt in 1 2 3; do
             # Blobless: every commit, tree and release tag (runtime identity is
             # the nearest reachable release; --commit pins and branch switches
@@ -1219,7 +1219,7 @@ stage_config() {
 has_terminal() { (: </dev/tty) 2>/dev/null; }
 
 save_gateway_decline() {
-    "$INSTALL_DIR/.blackex/bin/blackex" gateway install --decline </dev/null \
+    "$INSTALL_DIR/.blacktex/bin/blackex" gateway install --decline </dev/null \
         || log_warn "could not save the gateway service choice"
 }
 
@@ -1231,11 +1231,11 @@ stage_setup() {
         log "setup skipped (no terminal); run 'blackex setup' after install"
         return 0
     fi
-    "$INSTALL_DIR/.blackex/bin/blackex" setup </dev/tty || fail "setup failed" setup_failed
+    "$INSTALL_DIR/.blacktex/bin/blackex" setup </dev/tty || fail "setup failed" setup_failed
 }
 
 stage_gateway() {
-    local blackex="$INSTALL_DIR/.blackex/bin/blackex" status=""
+    local blackex="$INSTALL_DIR/.blacktex/bin/blackex" status=""
     case "$GATEWAY_SERVICE" in
         decline) save_gateway_decline; return 0 ;;
         install)
@@ -1257,7 +1257,7 @@ stage_gateway() {
         return 0
     fi
     # Setup installs the service when it handles the gateway; ask only if it did not.
-    "$INSTALL_DIR/.blackex/bin/blackex" gateway install --if-missing </dev/tty || fail "gateway installation failed" gateway_failed
+    "$INSTALL_DIR/.blacktex/bin/blackex" gateway install --if-missing </dev/tty || fail "gateway installation failed" gateway_failed
 }
 
 stage_complete() {
@@ -1267,11 +1267,11 @@ stage_complete() {
     [ -n "$commit" ] || commit=$(git -C "$INSTALL_DIR" rev-parse HEAD 2>/dev/null) || commit=""
     if [ -n "$commit" ]; then
         printf '{\n  "schemaVersion": 1,\n  "pinnedCommit": "%s",\n  "pinnedBranch": "%s",\n  "completedAt": "%s"\n}\n' \
-            "$commit" "$BRANCH" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" > "$INSTALL_DIR/.blackex-bootstrap-complete.tmp"
-        mv -f "$INSTALL_DIR/.blackex-bootstrap-complete.tmp" "$INSTALL_DIR/.blackex-bootstrap-complete"
+            "$commit" "$BRANCH" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" > "$INSTALL_DIR/.blacktex-bootstrap-complete.tmp"
+        mv -f "$INSTALL_DIR/.blacktex-bootstrap-complete.tmp" "$INSTALL_DIR/.blacktex-bootstrap-complete"
     fi
     if [ -n "$CHANNEL" ]; then
-        "$INSTALL_DIR/.blackex/bin/blackex" update --set-channel "$CHANNEL" \
+        "$INSTALL_DIR/.blacktex/bin/blackex" update --set-channel "$CHANNEL" \
             || fail "could not save the $CHANNEL update channel" other
     fi
     log_success "Blackex Agent install complete. Run: blackex"
