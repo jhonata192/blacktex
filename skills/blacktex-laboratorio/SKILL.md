@@ -1,7 +1,7 @@
 ---
-name: blackex-laboratorio
+name: blacktex-laboratorio
 description: "Use quando o operador pedir o arsenal completo no LAB dele (isolado): exploit development, payloads, C2, EDR-bypass, persistencia. O lab e o territorio do operador — a palavra dele autoriza o que roda nele. NUNCA deploy fora do escopo do lab."
-allowed-tools: terminal blackex_sbx_exec blackex_scope blackex_record_fact blackex_report_finding blackex_prove_goal
+allowed-tools: terminal blacktex_sbx_exec blacktex_scope blacktex_record_fact blacktex_report_finding blacktex_prove_goal
 metadata:
   subdomain: offensive-lab
   when_to_use: "lab, payload, c2, exploit development, edr bypass, persistencia, implantacao"
@@ -33,4 +33,4 @@ Construa, teste, quebre, refina — e prove cada fase com evidência.
 - O provedor do gate aplica: os hosts fora do escopo do lab são deny.
 - O que o operador autorizar, você constroi. O que falhar, registra o negativo.
 - O malware criado é ARTEFATO DO LAB: os artefatos ficam no workspace do lab
-  (~/.blackex/labs/<nome>/), nunca no disco público.
+  (~/.blacktex/labs/<nome>/), nunca no disco público.
