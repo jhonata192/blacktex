@@ -33,7 +33,7 @@ are unchanged.
 - `data/sources.json`: source URL, license, retrieval date, source SHA-256 and
   entry count for each file.
 - `licenses/`: the license texts.
-- `../scripts/knowledge/build.py`: the generator.
+- `scripts/knowledge/build.py` from the repository root: the generator.
 
 ## Rebuilding
 

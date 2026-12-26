@@ -1,0 +1,24 @@
+{
+  "description": "Planner: emite UM intent para um goal aberto. Intent coberto por aberta/rodando nao deve ser re-emitido; 0 intents exige motivo.",
+  "name": "blackex_add_intent",
+  "parameters": {
+    "properties": {
+      "goal_id": {
+        "type": "integer"
+      },
+      "not_before": {
+        "description": "Opcional: RFC3339 com timezone; o intent não será despachado antes desse instante",
+        "type": "string"
+      },
+      "titulo": {
+        "description": "Comece com 'explorar: ' e seja concreto",
+        "type": "string"
+      }
+    },
+    "required": [
+      "goal_id",
+      "titulo"
+    ],
+    "type": "object"
+  }
+}

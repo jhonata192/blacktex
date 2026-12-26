@@ -4,15 +4,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from blackex_constants import get_blackex_home
 from tools.registry import registry
 
 
 def _db() -> str:
-    try:
-        from blackex_constants import get_blackex_home
-        base = Path(get_blackex_home())
-    except Exception:
-        base = Path.home() / ".blacktex"
+    base = Path(get_blackex_home())
     base.mkdir(parents=True, exist_ok=True)
     return str(base / "blackex_grafos.db")
 

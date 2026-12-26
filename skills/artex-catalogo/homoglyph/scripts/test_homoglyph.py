@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import homoglyph  # noqa: E402
+import homoglyph
 
 
 class TestHomoglyphGenerator(unittest.TestCase):

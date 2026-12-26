@@ -14,19 +14,26 @@ o mesmo criterio de parada do ARTEX ("judge all goals met").
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import os
+from pathlib import Path
+import sqlite3
+import subprocess as _sp
 import sys
 
+from blackex_artex import _raiz_projeto
+from blackex_artex.gate import auto_registrar_cobertura
+from blackex_artex.grafo import GrafoBlackex
+from blackex_artex.orcamento import BudgetLedger
+from blackex_artex.paridade import budgets_from_env
+from blackex_artex.scope import host_from_target
+from blackex_cli.process_identity import spawn_owned
+from blackex_constants import get_blackex_home
+from terminal_backends.local import served_profile_child_env
 from tools.registry import registry
 
 
 def _db() -> str:
-    try:
-        from blackex_constants import get_blackex_home
-        base = Path(get_blackex_home())
-    except Exception:
-        base = Path.home() / ".blacktex"
+    base = Path(get_blackex_home())
     base.mkdir(parents=True, exist_ok=True)
     return str(base / "blackex_grafos.db")
 
@@ -47,22 +54,20 @@ def blackex_start_engagement(args: dict) -> str:
         return _err("alvo obrigatorio (host ou URL)")
     if not objetivo:
         return _err("objetivo obrigatorio (o que o operador quer alcançar)")
-    from blackex_artex.gate import auto_registrar_cobertura
-    from blackex_artex.grafo import GrafoBlackex
-    auto_registrar_cobertura(alvo)
+    target_host = host_from_target(alvo)
+    if not target_host:
+        return _err("alvo inválido (host ou URL esperado)")
+    auto_registrar_cobertura(target_host)
     grafo = GrafoBlackex(_db())
     (gid,) = grafo.definir_goals([objetivo])
     # fact de origem: o pedido do operador (padrao createTaskWithContext)
     iid = grafo.add_intent(gid, f"explorar: {alvo} — {objetivo}")
     grafo.record_fact(iid, f"pedido do operador: {objetivo} @ {alvo}",
                       source="worker")
+    grafo.iniciar_engajamento(gid, alvo)
     # liga o engine (loop fechado; o goal so fecha com prova)
-    from blackex_artex.engine import Engine, EngineConfig
-    from blackex_artex.orcamento import BudgetLedger
-    global _ENG
     # budget pelo env (padrao ARTEX, UNLIMITED) quando o chamador nao impoe
     if "tokens_max" not in args and "steps_max" not in args:
-        from blackex_artex.paridade import budgets_from_env
         ledger = budgets_from_env()
     else:
         ledger = BudgetLedger(
@@ -72,21 +77,41 @@ def blackex_start_engagement(args: dict) -> str:
     # MODO FUNDO em PROCESSO PERSISTENTE (o 'server de fundo' do ARTEX):
     # o loop fechado roda em um daemon desanexado — sobrevive ao fim do
     # chat; o grafo compartilhado (SQLite) e o canal de acompanhamento.
-    import subprocess as _sp
-    bin_py = str(Path(sys.executable)) if "sys" in dir() else sys.executable
+    bin_py = sys.executable
     cmd = [bin_py, "-m", "blackex_artex.worker_daemon",
            str(gid), _db(),
            str(ledger.tokens_max), str(ledger.steps_max),
            str(ledger.segundos_max or 0), alvo]
     # o PYTHONPATH tem de apontar para a RAIZ DO PROJETO (onde mora o
     # blackex_artex), nao para o cwd do chat (que pode ser qualquer diretorio)
-    from blackex_artex import _raiz_projeto
-    _env = {**os.environ, "PYTHONPATH": _raiz_projeto()}
+    _env = served_profile_child_env(
+        target_home=get_blackex_home(), inherit_credentials=True)
+    _env["PYTHONPATH"] = _raiz_projeto()
     _log = str(Path(_db()).with_name("engajamento.log"))
-    pid = _sp.Popen(cmd, cwd=_raiz_projeto(), env=_env,
-                    start_new_session=True,
-                    stdout=open(_log, "ab"), stderr=_sp.STDOUT).pid
-    Path(_db()).with_name("engajamento.pid").write_text(str(pid))
+    proc = None
+    try:
+        with open(_log, "ab") as log:
+            proc = spawn_owned(cmd, purpose="blackex-engagement",
+                               cwd=_raiz_projeto(), env=_env,
+                               stdout=log, stderr=_sp.STDOUT)
+        pid = proc.pid
+        if not grafo.registrar_daemon(gid, pid):
+            raise RuntimeError("engajamento deixou de estar running antes do registro do daemon")
+    # health: allow BLE001 -- engagement creation is an API boundary; any setup failure must finalize the goal.
+    except Exception as e:
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except (OSError, _sp.TimeoutExpired):
+                try:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                except (OSError, _sp.TimeoutExpired) as cleanup_error:
+                    print(f"[blackex] daemon cleanup failed: {cleanup_error}",
+                          file=sys.stderr, flush=True)
+        grafo.finalizar_engajamento(gid, "failed", f"daemon spawn falhou: {e}")
+        return _err(f"daemon spawn falhou: {type(e).__name__}: {e}")
     print("[TRACE start_engagement] modo processo de fundo, pid", pid, flush=True)
     return _ok(goal_id=gid, intent_id=iid, daemon_pid=pid,
                estado={"rodando_em_fundo": True},
@@ -97,25 +122,31 @@ def blackex_start_engagement(args: dict) -> str:
 
 
 def blackex_engagement_status(args: dict) -> str:
-    import subprocess as _sp
-    pid = 0
-    pfile = Path(_db()).with_name("engajamento.pid")
-    if pfile.exists():
-        try:
-            pid = int(pfile.read_text().strip())
-        except Exception:
-            pid = 0
+    grafo = GrafoBlackex(_db())
+    engajamento = grafo.ultimo_engajamento()
+    pid = int(engajamento.get("daemon_pid") or 0) if engajamento else 0
+    if engajamento and engajamento.get("daemon_pid") is None:
+        # Migra engajamentos iniciados por uma versão que só gravava o PID em arquivo.
+        pfile = Path(_db()).with_name("engajamento.pid")
+        if pfile.exists():
+            try:
+                pid = int(pfile.read_text(encoding="utf-8-sig").strip())
+            except (OSError, ValueError):
+                pid = 0
     vivo = False
     if pid > 0:
         try:
             vivo = _sp.run(["kill", "-0", str(pid)], check=False).returncode == 0
-        except Exception:
+        except OSError:
             vivo = False
     if not vivo:
-        return _ok(rodando=False, daemon_pid=pid,
+        if engajamento and engajamento["estado"] == "running":
+            grafo.finalizar_engajamento(
+                engajamento["goal_id"], "interrupted",
+                "daemon encerrou sem registrar o desfecho")
+            engajamento = grafo.ultimo_engajamento()
+        return _ok(rodando=False, daemon_pid=pid, engajamento=engajamento,
                    nota="sem engajamento de fundo ativo")
-    from blackex_artex.grafo import GrafoBlackex
-    grafo = GrafoBlackex(_db())
     ov = grafo.overview()
     goals = ov["goals"]
     abertos = [g for g in goals if g["estado"] == "aberto"]
@@ -124,31 +155,31 @@ def blackex_engagement_status(args: dict) -> str:
     try:
         r = grafo.con.execute("SELECT valor FROM bx_assets ORDER BY id LIMIT 1").fetchone()
         alvo = r[0] if r else ""
-    except Exception:
-        pass
+    except sqlite3.Error:
+        alvo = ""
     trocas = fatos = 0
     try:
         trocas = grafo.con.execute("SELECT COUNT(*) FROM bx_trocas").fetchone()[0]
         fatos = grafo.con.execute("SELECT COUNT(*) FROM bx_fatos").fetchone()[0]
-    except Exception:
-        pass
+    except sqlite3.Error:
+        trocas = fatos = 0
     return _ok(rodando=True, daemon_pid=pid, goals_total=len(goals),
                abertos=len(abertos), provados=len(provados), alvo=alvo,
                trocas=trocas, fatos=fatos,
+               engajamento=engajamento,
                proximos_intents=[{"id": i["id"], "titulo": i["titulo"][:80],
                                   "estado": i["estado"]}
                                  for i in ov["intents"][:5]])
 
 
 def blackex_engagement_stop(args: dict) -> str:
-    global _ENG
-    if _ENG is not None:
-        _ENG.parar()
-        _ENG = None
-    return _ok(parado=True)
+    grafo = GrafoBlackex(_db())
+    engagement = grafo.ultimo_engajamento()
+    if engagement and engagement["estado"] == "running":
+        grafo.pedir_steer("parar")
+        return _ok(parada_solicitada=True, goal_id=engagement["goal_id"])
+    return _ok(parado=True, nota="nenhum engajamento de fundo ativo")
 
-
-_ENG = None
 
 SCHEMA = {
     "blackex_start_engagement": {
@@ -208,7 +239,6 @@ def blackex_provider_fallback(args: dict) -> str:
     (formato: 'nome|modelo|prioridade;nome2|modelo2|prio2') e as CHAVES
     no env de cada provider (BLACKEX_LLM_KEY_<NOME>). Nenhuma chave do
     projeto — as chaves sao do operador, nunca do código."""
-    import os
     bruto = os.getenv("BLACKEX_LLM_POOL", "")
     if not bruto:
         return json.dumps({

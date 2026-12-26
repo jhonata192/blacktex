@@ -1,0 +1,13 @@
+{
+  "description": "O TURBO MODE (padrao ARTEX): on = o agente aprova pedidos sozinho dentro do escopo (cada decisao registrada como decided_by: turbo); off = as aprovacoes esperam o operador. Deny bloqueia igual nos dois.",
+  "name": "blackex_turbo",
+  "parameters": {
+    "properties": {
+      "on": {
+        "type": "boolean"
+      }
+    },
+    "required": [],
+    "type": "object"
+  }
+}

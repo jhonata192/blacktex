@@ -4,7 +4,7 @@ Ferramentas:
 - blackex_overview: leitura dos dois grafos (assets + exploracao)
 - blackex_add_intent: planner emite intent para um goal
 - blackex_record_fact: worker grava fato (source worker|target_response)
-- blackex_report_finding: achado com PoC (so este prova goal)
+- blackex_report_finding: registra candidato; tráfego capturado é necessário para confirmar
 - blackex_prove_goal: tenta provar um goal com um achado (fail-closed)
 - blackex_task: despacha especialista (RoE fail-closed)
 - blackex_opplan_add / blackex_opplan_list: plano versionado
@@ -13,11 +13,18 @@ Ferramentas:
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tools.registry import registry
+from blackex_artex.scope import host_from_target
 
-def _runtime() -> "BlackexRuntime":  # lazy: evita import ciclico no discovery
+if TYPE_CHECKING:
+    from blackex_artex.integracao import BlackexRuntime
+
+def _runtime() -> BlackexRuntime:  # lazy: evita import ciclico no discovery
     from blackex_artex.integracao import BlackexRuntime
     global _RUNTIME
     if _RUNTIME is None:
@@ -27,11 +34,8 @@ def _runtime() -> "BlackexRuntime":  # lazy: evita import ciclico no discovery
 _RUNTIME = None
 
 def _caminho_db() -> str:
-    try:
-        from blackex_constants import get_blackex_home
-        base = Path(HERMES_HOME)
-    except Exception:
-        base = Path.home() / ".blacktex"
+    from blackex_constants import get_blackex_home
+    base = Path(get_blackex_home())
     base.mkdir(parents=True, exist_ok=True)
     return str(base / "blackex_grafos.db")
 
@@ -55,11 +59,24 @@ def blackex_overview() -> str:
         return _err(f"{type(e).__name__}: {e}")
 
 # -------------------------------------------------------------- add_intent
-def blackex_add_intent(goal_id: int, titulo: str) -> str:
+def blackex_add_intent(goal_id: int, titulo: str,
+                       not_before: str | None = None) -> str:
     if not titulo.strip():
         return _err("titulo vazio")
+    scheduled_at = None
+    if not_before is not None:
+        if not re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})",
+                not_before):
+            return _err("not_before deve ser timestamp RFC3339 com timezone")
+        try:
+            instant = datetime.fromisoformat(not_before)
+        except ValueError:
+            return _err("not_before deve ser timestamp RFC3339 com timezone")
+        scheduled_at = instant.timestamp()
     try:
-        return _runtime().tool_add_intent(int(goal_id), titulo.strip())
+        return _runtime().tool_add_intent(
+            int(goal_id), titulo.strip(), scheduled_at)
     except Exception as e:
         return _err(f"{type(e).__name__}: {e}")
 
@@ -122,9 +139,12 @@ def blackex_scope(regra: str, alvo: str) -> str:
         return _err("regra deve ser allow ou deny")
     if not alvo.strip():
         return _err("alvo vazio")
+    host = host_from_target(alvo.strip())
+    if not host:
+        return _err("alvo inválido (host ou URL esperado)")
     try:
-        _runtime().grafo.escopo(regra, alvo.strip().lower())
-        return _ok(regra=regra, alvo=alvo.strip().lower())
+        _runtime().grafo.escopo(regra, host)
+        return _ok(regra=regra, alvo=host)
     except Exception as e:
         return _err(f"{type(e).__name__}: {e}")
 
@@ -143,9 +163,12 @@ registry.register(
             "parameters": {"type": "object",
                            "properties": {"goal_id": {"type": "integer"},
                                           "titulo": {"type": "string",
-                                                     "description": "Comece com 'explorar: ' e seja concreto"}},
+                                                     "description": "Comece com 'explorar: ' e seja concreto"},
+                                          "not_before": {"type": "string",
+                                                         "description": "Opcional: RFC3339 com timezone; o intent não será despachado antes desse instante"}},
                            "required": ["goal_id", "titulo"]}},
-    handler=lambda args, **kw: blackex_add_intent(args.get("goal_id"), args.get("titulo", "")),
+    handler=lambda args, **kw: blackex_add_intent(
+        args.get("goal_id"), args.get("titulo", ""), args.get("not_before")),
     check_fn=_check)
 
 registry.register(
@@ -165,7 +188,7 @@ registry.register(
 registry.register(
     name="blackex_report_finding", toolset="blackex",
     schema={"name": "blackex_report_finding",
-            "description": "Achado com PoC reproduzido nesta execucao. O portao adversarial deve ter sido argumentado antes. Sem poc, recusa.",
+            "description": "Registra um achado candidato com PoC. Começa como hipótese; blackex_attach_evidence só confirma após tráfego de prova capturado, íntegro e autorizado.",
             "parameters": {"type": "object",
                            "properties": {"intent_id": {"type": "integer"},
                                           "titulo": {"type": "string"},
@@ -183,7 +206,7 @@ registry.register(
 registry.register(
     name="blackex_prove_goal", toolset="blackex",
     schema={"name": "blackex_prove_goal",
-            "description": "Prova um goal com um achado CONFIRMADO do intent do proprio goal. Fato do alvo nao prova.",
+            "description": "Prova um goal com achado confirmado do intent desse goal, após revalidar tráfego de prova, hashes e escopo atual. Fato do alvo não prova.",
             "parameters": {"type": "object",
                            "properties": {"goal_id": {"type": "integer"},
                                           "achado_id": {"type": "integer"}},

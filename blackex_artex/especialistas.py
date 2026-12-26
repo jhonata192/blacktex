@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+from blackex_cli._startup_fast import project_root_str
+
 # prompt por especialista (resumo do prompts/standard do Decepticon)
 PROMPTS = {
     "recon": (
@@ -29,8 +31,15 @@ PROMPTS = {
     ),
     "verifier": (
         "Voce e o VERIFIER do Blackex: verificacao independente de achados. "
-        "Reproduza o PoC sem ler a analise original; reporte reproduz/nao reproduz "
-        "com evidencia exata. Retorne VERIFY_RESULT: ..."
+        "Identifique o achado indicado no intent e valide endpoint/parametro "
+        "independentemente. Para SQLi/timing, use blackex_verify_sqli ou "
+        "blackex_verify_timing; nao trate o PoC original como prova. Se o "
+        "verificador retornar success=true e verdicto=confirmed, anexe os "
+        "proof_traffic_ids ao achado original com blackex_attach_evidence "
+        "(role=proof). O gate valida escopo, captura e hashes antes de confirmar. "
+        "Em resultado negativo, bloqueado ou sem dados suficientes, grave o "
+        "veredito como fato no intent atual e mantenha o achado como hipotese. "
+        "Nunca chame blackex_prove_goal diretamente. Retorne VERIFY_RESULT: ..."
     ),
     "reporter": (
         "Voce e o REPORTER do Blackex: consolida observacoes em relatorio. "
@@ -42,7 +51,7 @@ PROMPTS = {
 
 def _subagente_disponivel() -> bool:
     try:
-        from agent.subagents.spawn import delegate_task  # noqa: F401
+        from agent.subagents.spawn import delegate_task
         return True
     except Exception:
         return False
@@ -55,18 +64,27 @@ def executar_especialista(alvo: str, objetivo: str) -> dict:
     return {"estado": "OBSERVATIONS", "notas": f"({esp} stub) {objetivo} em {alvo}"}
 
 
-def construir_despachante(parent_agent) -> Callable[[str, str], dict]:
+def _papel_do_objetivo(objetivo: str) -> str:
+    fase = objetivo.partition("\n")[2] if objetivo.startswith("intent_id:") else objetivo
+    prefixo = fase.split(":", 1)[0].strip().casefold()
+    return prefixo if prefixo in PROMPTS else "recon"
+
+
+def construir_despachante(parent_agent, especialista: str = "recon") -> Callable[[str, str], dict]:
     """Retorna a funcao que o Orquestrador chama: roda o especialista como
-    subagente real quando ha parent_agent; senao, executor local."""
+    subagente real com o prompt do papel quando ha parent_agent; senao,
+    executor local."""
     if parent_agent is None:
         return executar_especialista
+    prompt = PROMPTS.get(especialista, PROMPTS["recon"])
 
     def despachar(alvo: str, objetivo: str) -> dict:
         from agent.subagents.spawn import delegate_task
         try:
             bruto = delegate_task(
-                goal=f"especialista: {objetivo}",
+                goal=f"especialista {especialista}: {objetivo}",
                 context=(f"alvo={alvo}\nobjetivo={objetivo}\n"
+                         f"papel={especialista}\ninstrucoes_do_papel={prompt}\n"
                          "Voce opera sob o modelo Blackex: observacao e hipotese "
                          "sao separadas; sem PoC reproduzido nao ha achado."),
                 parent_agent=parent_agent,
@@ -77,7 +95,7 @@ def construir_despachante(parent_agent) -> Callable[[str, str], dict]:
         import json
         try:
             dados = json.loads(bruto)
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
             dados = {"estado": "BLOCKED", "motivo": f"resposta nao-JSON: {str(bruto)[:200]}"}
         except Exception as e:  # falha do spawn real vira BLOCKED, nunca quebra o loop
             return {"estado": "BLOCKED", "motivo": f"{type(e).__name__}: {e}"}
@@ -104,23 +122,34 @@ def construir_despachante_daemon() -> Callable[[str, str], dict]:
     from pathlib import Path as _Path
     import os as _os
 
-    raiz = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+    raiz = project_root_str()
     py = str(_Path(_os.sys.executable))
+    from blackex_constants import get_blackex_home
+    from terminal_backends.local import served_profile_child_env
+    child_env = served_profile_child_env(
+        target_home=get_blackex_home(), inherit_credentials=True)
+    child_env["PYTHONPATH"] = raiz
 
     def despachar_daemon(alvo: str, objetivo: str) -> dict:
+        papel = _papel_do_objetivo(objetivo)
         pedido = (f"Execute esta fase do engajamento como especialista: "
-                  f"{objetivo}. Alvo: {alvo or 'ver o grafo'}. Use as "
+                  f"{objetivo}.\nPapel: {papel}. {PROMPTS[papel]}\n"
+                  f"Alvo: {alvo or 'ver o grafo'}. Use as "
                   f"ferramentas blackex (recon, probes, verify, unlocked_chains, "
-                  f"record_fact, report_finding). Registre TUDO no grafo com "
-                  f"evidencia. Sessao curta: trabalhe e encerre.")
+                  f"record_fact, report_finding). Leia o ID de intent acima e "
+                  f"use esse ID em todo record_fact/report_finding; registre "
+                  f"evidencia observada no grafo. Sessao curta: trabalhe e encerre.")
         try:
             proc = _sp.run([py, str(_Path(raiz) / "cli.py"), "--query", pedido],
-                           capture_output=True, text=True, timeout=900,
-                           cwd=raiz, env={**_os.environ})
+                           capture_output=True, text=True, timeout=900, check=False,
+                           cwd=raiz, env=child_env)
         except _sp.TimeoutExpired:
             return {"estado": "BLOCKED", "motivo": "worker excedeu 900s"}
         except Exception as e:
             return {"estado": "BLOCKED", "motivo": f"{type(e).__name__}: {e}"}
+        if proc.returncode != 0:
+            return {"estado": "BLOCKED",
+                    "motivo": f"worker terminou com codigo {proc.returncode}"}
         saida = (proc.stdout or "") + (proc.stderr or "")
         return {"estado": "OBSERVATIONS", "notas": saida[-4000:]}
 

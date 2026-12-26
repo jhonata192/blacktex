@@ -1,6 +1,6 @@
 """Testes da camada ofensiva (TDD): recon, probe, port scan, gate na sandbox."""
 import sys, os, socket, sqlite3, tempfile, threading, json
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from typing import cast
 
 from blackex_decepticon import ofensivo as O
 from blackex_decepticon.sandbox import SandboxLocal
@@ -50,7 +50,7 @@ def test_recon_localhost_permitido_com_escopo():
         recon = dados["recon"]
         assert recon["dns"]["A/AAAA"], "localhost deve resolver"
         assert porta in recon["portas"], recon["portas"]
-        url_http = [u for u in recon["http"] if u.endswith(f":{porta}/") or u == f"http://localhost/"]
+        url_http = [u for u in recon["http"] if u.endswith(f":{porta}/") or u == "http://localhost/"]
         assert url_http, recon["http"]
         http_info = recon["http"][url_http[0]]
         assert http_info["status"] == 200
@@ -103,6 +103,40 @@ def test_http_probe_deny_bloca_sem_rede():
     assert dados["success"] is False and "deny" in dados["error"], dados
 
 
+def test_http_probe_does_not_follow_redirect_into_denied_host():
+    db = _db_com_escopo("localhost")
+    import blackex_artex.gate as G, sqlite3
+    con = sqlite3.connect(db)
+    con.execute("INSERT OR IGNORE INTO bx_escopo(regra, alvo) VALUES('deny','evil.example')")
+    con.commit(); con.close()
+    G.__dict__["_db"] = lambda: db
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    class RedirectServer(ThreadingHTTPServer):
+        requests: int
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self):
+            cast(RedirectServer, self.server).requests += 1
+            self.send_response(302)
+            self.send_header("Location", "http://evil.example/secret")
+            self.end_headers()
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+    server = RedirectServer(("127.0.0.1", 0), Redirect)
+    server.requests = 0
+    from agent.memory_provider import spawn_context_thread
+    spawn_context_thread(server.serve_forever, name="test-redirect-server").start()
+    try:
+        result = json.loads(O.blackex_http_probe(
+            "GET", f"http://localhost:{server.server_port}/"))
+        assert result["success"] is True, result
+        assert result["status"] == 302, result
+        assert server.requests == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_port_scan_com_metodo_direto():
     db = _db_com_escopo("localhost")
     import blackex_artex.gate as G
@@ -128,7 +162,6 @@ def test_gate_cobre_a_sandbox():
 
 
 def test_sandbox_roda_ferramenta_ofensiva_local():
-    sb, ws = None, None
     d = tempfile.mkdtemp()
     sb = SandboxLocal(d)
     r = sb.executar("echo ofensivo && dig +short localhost A 2>/dev/null | head -2")

@@ -96,6 +96,10 @@ def round_acceptance(grafo: GrafoBlackex, d) -> str | None:
     abertos = [g for g in ov["goals"] if g["estado"] == "aberto"]
     if not abertos:
         return None  # sem goals abertos: parada legitima
+    pendentes = {i["goal_id"] for i in ov["intents"]
+                 if i["estado"] in ("aberta", "rodando")}
+    if all(goal["id"] in pendentes for goal in abertos):
+        return None  # trabalho pronto ou agendado cobre todos os goals
     f = coverage_frontier(grafo)
     faltantes = f.faltantes()
     if not d.intents and not d.prove:
@@ -114,6 +118,16 @@ def round_acceptance(grafo: GrafoBlackex, d) -> str | None:
                 "esgotado — 'metas cobertas' e motivo ilegitimo; despache a "
                 "proxima cadeia (leia unlocked_chains, probe novos vetores)")
     return None
+
+
+def has_pending_intents(grafo: GrafoBlackex) -> bool:
+    """Whether an open goal still has ready, scheduled, or running work."""
+    ov = grafo.overview()
+    open_goal_ids = {goal["id"] for goal in ov["goals"]
+                     if goal["estado"] == "aberto"}
+    return any(intent["goal_id"] in open_goal_ids
+               and intent["estado"] in ("aberta", "rodando")
+               for intent in ov["intents"])
 
 
 def _plato(grafo: GrafoBlackex, n: int = 3) -> bool:

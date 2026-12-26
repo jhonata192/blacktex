@@ -1,6 +1,5 @@
 """Testes do gate Blackex (TDD)."""
 import sys, os, sqlite3, tempfile
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import blackex_artex.gate as G
 
@@ -63,6 +62,42 @@ def test_deny_vence_allow():
     G.__dict__["_db"] = lambda: db
     msg = G.gate("browser_exec", {"code": "goto('https://bad.exemplo.com')"})
     assert msg is not None and "deny" in msg
+
+
+def test_deny_applies_to_direct_blackex_probe_tools():
+    db = _db_tmp()
+    from blackex_artex.grafo import GrafoBlackex
+    graph = GrafoBlackex(db)
+    graph.escopo("deny", "bad.exemplo.com")
+    graph.definir_goals(["verify target"])
+    G.__dict__["_db"] = lambda: db
+
+    msg = G.gate("blackex_verify_sqli", {
+        "url_modelo": "https://bad.exemplo.com/items?id=1",
+        "param": "id",
+        "valor_atual": "1",
+    })
+
+    assert msg is not None and "deny" in msg
+
+
+def test_deny_applies_to_ipv4_and_ipv6_probe_targets():
+    db = _db_tmp()
+    from blackex_artex.grafo import GrafoBlackex
+    graph = GrafoBlackex(db)
+    graph.definir_goals(["verify target"])
+    con = sqlite3.connect(db)
+    con.executemany("INSERT INTO bx_escopo(regra, alvo) VALUES('deny', ?)", [
+        ("192.0.2.10",), ("2001:db8::10",),
+    ])
+    con.commit()
+    con.close()
+    G.__dict__["_db"] = lambda: db
+
+    ipv4 = G.gate("blackex_raw_http", {"url": "http://192.0.2.10/admin"})
+    ipv6 = G.gate("blackex_raw_http", {"url": "http://[2001:db8::10]/admin"})
+    assert ipv4 is not None and "deny" in ipv4
+    assert ipv6 is not None and "deny" in ipv6
 
 
 def test_chamada_sem_host_passa_pelo_gate_do_orquestrador():

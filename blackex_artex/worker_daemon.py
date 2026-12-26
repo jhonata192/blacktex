@@ -9,10 +9,35 @@ Uso: .venv/bin/python -m blackex_artex.worker_daemon <goal_id> <db> [tokens] [st
 """
 from __future__ import annotations
 
+import os
 import signal
 import sys
 import time
-from pathlib import Path
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class WorkerArgs:
+    goal_id: int
+    db: str
+    tokens: int
+    steps: int
+    segundos: float
+    alvo: str
+
+
+def _parse_args(argv: list[str]) -> WorkerArgs:
+    from blackex_constants import get_blackex_home
+
+    return WorkerArgs(
+        goal_id=int(argv[0]) if len(argv) > 0 else 0,
+        db=argv[1] if len(argv) > 1 else str(
+            get_blackex_home() / "blackex_grafos.db"),
+        tokens=int(argv[2]) if len(argv) > 2 else 0,
+        steps=int(argv[3]) if len(argv) > 3 else 0,
+        segundos=float(argv[4]) if len(argv) > 4 else 0.0,
+        alvo=argv[5] if len(argv) > 5 else "",
+    )
 
 
 def main() -> None:
@@ -21,12 +46,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda s, f: None)
     signal.signal(signal.SIGHUP, lambda s, f: None)
 
-    goal_id = int(sys.argv[1]) if len(sys.argv) > 1 else 0
-    db = sys.argv[2] if len(sys.argv) > 2 else str(
-        Path.home() / ".blacktex" / "blackex_grafos.db")
-    tokens = int(sys.argv[3]) if len(sys.argv) > 3 else 0
-    steps = int(sys.argv[4]) if len(sys.argv) > 4 else 0
-    segundos = float(sys.argv[5]) if len(sys.argv) > 5 else 0.0
+    args = _parse_args(sys.argv[1:])
 
     from .grafo import GrafoBlackex
     from .engine import Engine, EngineConfig
@@ -34,18 +54,21 @@ def main() -> None:
     from .especialistas import construir_despachante_daemon
 
     ledger = BudgetLedger(
-        tokens_max=tokens if tokens > 0 else 5_000_000,
-        steps_max=steps if steps > 0 else 100_000,
-        segundos_max=segundos if segundos > 0 else None)
-    eng = Engine(GrafoBlackex(db),
+        tokens_max=args.tokens if args.tokens > 0 else 5_000_000,
+        steps_max=args.steps if args.steps > 0 else 100_000,
+        segundos_max=args.segundos if args.segundos > 0 else None)
+    eng = Engine(GrafoBlackex(args.db),
                  EngineConfig(intervalo_s=2.0),
                  ledger=ledger,
                  modo_worker="fundo",
-                 despachante=construir_despachante_daemon())
+                 despachante=construir_despachante_daemon(),
+                 alvo_engajamento=args.alvo)
     try:
-        est = eng.rodar(goal_id)
+        est = eng.rodar(args.goal_id)
     except Exception as e:
         print(f"[daemon] erro no start: {type(e).__name__}: {e}", flush=True)
+        eng.g.finalizar_engajamento(
+            args.goal_id, "failed", f"engine start falhou: {type(e).__name__}: {e}")
         return
     # o daemon vive ate o loop terminar (goal provado/budget) ou 24h de teto
     teto = time.monotonic() + 24 * 3600
@@ -78,9 +101,10 @@ def main() -> None:
             print(f"[daemon] ledger {ledger.resumo()}", flush=True)
         # plato: nada novo emerge — wrap-up e fim (o ARTEX encerra no
         # "already covered"; nao idela queimando recursos)
-        from .paridade import round_acceptance
+        from .paridade import has_pending_intents, round_acceptance
         from blackex_artex.planner_worker import Decisao
-        if round_acceptance(eng.g, Decisao()) is None:
+        if (not has_pending_intents(eng.g)
+                and round_acceptance(eng.g, Decisao()) is None):
             motivo_fim = "plato: superficie coberta, goal nao provado (wrap-up)"
             break
         # GUARDIAO (o padrao e75dff4 do meprotect + Engine.Run do ARTEX):
@@ -92,17 +116,26 @@ def main() -> None:
             print("[daemon] o engine morreu — relancando em 3s (guardiao)",
                   flush=True)
             time.sleep(3)
-            novo_est = eng.rodar(goal_id)
+            novo_est = eng.rodar(args.goal_id)
             if novo_est is not None:
                 est = novo_est
             continue
-    print(f"[daemon] fim: {motivo_fim}", flush=True)
+    goals = eng.g.overview()["goals"]
+    if goals and all(g["estado"] == "provado" for g in goals):
+        estado_fim = "completed"
+    elif est is not None and est.parada.is_set():
+        estado_fim = "stopped"
+        motivo_fim = "engajamento parado pelo operador"
+    else:
+        estado_fim = "incomplete"
+    eng.g.finalizar_engajamento(args.goal_id, estado_fim, motivo_fim)
+    print(f"[daemon] fim: {estado_fim}: {motivo_fim}", flush=True)
     # HACKBOT (o auto-melhora do RedBot/ARTEX knowledge): o fim do
     # engajamento escreve as licoes no pack — o que funcionou fica
     # promovido, o que falhou 3x vai para o evitar. Sem token de LLM.
     try:
         from .hackbot import Hackbot
-        hb = Hackbot(db)
+        hb = Hackbot(args.db)
         from blackex_artex.memoria import contexto_do_alvo
         r_h = hb.auto_melhora("web:site")
         print(f"[daemon] hackbot: {r_h['total']} licoes escritas", flush=True)
@@ -123,11 +156,5 @@ def main() -> None:
         eng.parar()
     except Exception:
         pass
-    try:
-        Path(db).with_name("engajamento.pid").unlink(missing_ok=True)
-    except Exception:
-        pass
-
-
 if __name__ == "__main__":
     main()

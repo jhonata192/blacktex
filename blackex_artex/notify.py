@@ -10,7 +10,7 @@ import urllib.request
 
 # hosts privados nunca recebem webhook (o guarda SSRF do notify do ARTEX)
 _PRIVADOS = re.compile(
-    r"^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|localhost|169\.254\.|fd[0-9a-f])", re.I)
+    r"^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|localhost|169\.254\.|fd[0-9a-f])", re.IGNORECASE)
 
 
 def mascarar_pii(texto: str) -> str:

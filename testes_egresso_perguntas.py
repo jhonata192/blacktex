@@ -1,6 +1,5 @@
 """Testes de egress, side question e report (TDD)."""
 import sys, os, sqlite3, tempfile, time
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.egresso import Governador, Perfil
 from blackex_artex.side_question import SideQuestion, Report
@@ -44,6 +43,16 @@ def test_chamar_mediado_com_retencao_na_falha():
     # apos o backoff curto, volta
     time.sleep(0.35)
     assert g.permitir(host) is True
+
+
+def test_chamar_mediado_abre_backoff_para_lote_raw():
+    class R:
+        def __init__(self, status): self.status = status
+    g = Governador(Perfil(backoff_base_s=1.0))
+    host = "raw.example"
+    result = g.chamar(f"https://{host}/", lambda _url: [R(200), R(429)])
+    assert [item.status for item in result] == [200, 429]
+    assert g.permitir(host) is False
 
 
 # --------------------------------------------------------- side question

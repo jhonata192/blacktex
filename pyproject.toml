@@ -730,6 +730,10 @@ include = [
   "tools.*",
   "blackex_cli",
   "blackex_cli.*",
+  "blackex_artex",
+  "blackex_artex.*",
+  "blackex_decepticon",
+  "blackex_decepticon.*",
   "blackex_sdk",
   "blackex_sdk.*",
   "gateway",
@@ -773,6 +777,7 @@ include = [
 
 [tool.setuptools.package-data]
 blackex_sdk = ["py.typed"]
+blackex_artex = ["knowledge/data/*.json", "knowledge/licenses/*"]
 blackex_cli = [
   "observability/schemas/*.json",
   "data/*.json",

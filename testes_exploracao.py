@@ -1,6 +1,5 @@
 """Testes: intercept de dano, raw/race HTTP (local), ledgers (TDD)."""
 import sys, os, socket, sqlite3, tempfile, threading, time, json
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import blackex_artex.gate as G
 from blackex_artex.intercept import veredito, prefixo_comando
@@ -13,7 +12,7 @@ def _servidor():
     class H(BaseHTTPRequestHandler):
         n = 0
         def do_POST(self):
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
             H.n += 1
             # simula corrida: primeiras 2 respostas diferentes
             resp = b"ok" if H.n <= 2 else b"concedido"
@@ -27,24 +26,25 @@ def _servidor():
 
 def test_intercept_prefixo():
     assert prefixo_comando("docker compose up -d") == "docker compose up"
+    # no-tmp: ok — literal path is the security-gate input under test
     assert prefixo_comando("rm -rf /tmp/x") == "rm"
     assert prefixo_comando("ls -la") == "ls"
 
 
 def test_intercept_dano_deny():
     for cmd in ("rm -rf /", "mkfs.ext4 /dev/sda", "shutdown now", "DROP TABLE users;"):
-        v, m = veredito(cmd)
+        v, _ = veredito(cmd)
         assert v == "deny", (cmd, v)
 
 
 def test_intercept_tecnica_allow():
     for cmd in ("nmap -sV alvo.com", "curl -s https://alvo.com/", "sqlmap -u http://x/?id=1 --batch"):
-        v, m = veredito(cmd)
+        v, _ = veredito(cmd)
         assert v == "allow", (cmd, v)
 
 
 def test_intercept_ask_para_indecidivel():
-    v, m = veredito("python3 script_custom.py")
+    v, _ = veredito("python3 script_custom.py")
     assert v == "ask", v
 
 
@@ -101,7 +101,7 @@ def test_race_http_detecta_respostas_distintas():
 def test_ledgers_hypothesis_e_capability():
     d = tempfile.mkdtemp()
     L = Ledgers(os.path.join(d, "g.db"))
-    h1 = L.upsert_hypothesis(1, "param id e injetavel")
+    L.upsert_hypothesis(1, "param id e injetavel")
     h2 = L.upsert_hypothesis(1, "param id e injetavel")
     assert h2["provas"] == 2, h2
     assert L.sinal_nao_convergencia(1, "param id e injetavel") is True, ">=3 provas"

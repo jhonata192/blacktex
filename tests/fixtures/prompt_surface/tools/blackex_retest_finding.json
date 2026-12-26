@@ -1,0 +1,38 @@
+{
+  "description": "Retesta achado confirmado no mesmo endpoint, registra histórico append-only e retorna reproduced, fixed apenas com rodada negativa completa e íntegra, ou inconclusive. Capturas anteriores são preservadas.",
+  "name": "blackex_retest_finding",
+  "parameters": {
+    "properties": {
+      "achado_id": {
+        "type": "integer"
+      },
+      "delay_s": {
+        "type": "number"
+      },
+      "param": {
+        "type": "string"
+      },
+      "url_modelo": {
+        "type": "string"
+      },
+      "valor_atual": {
+        "type": "string"
+      },
+      "verifier": {
+        "enum": [
+          "sqli",
+          "timing"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "achado_id",
+      "verifier",
+      "url_modelo",
+      "param",
+      "valor_atual"
+    ],
+    "type": "object"
+  }
+}

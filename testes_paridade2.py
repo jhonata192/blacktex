@@ -1,6 +1,5 @@
 """Testes: llmpool (failover/saúde), notify (PII/SSRF), traffic (proxy de gravação), llmrec."""
 import sys, os, tempfile, sqlite3, json, threading
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.llmpool import Pool, Member, RateLimiter, RateLimit
 from blackex_artex.notify import mascarar_pii, entregar
@@ -92,11 +91,13 @@ CREATE TABLE IF NOT EXISTS bx_trocas (
     r = opener.open(f"http://127.0.0.1:{porta2}/y", timeout=10)
     assert r.status == 200 and b"ok" in r.read()
     # 2) alvo deny: bloqueia e grava o 403
+    from urllib.error import HTTPError
     try:
         opener.open("http://alvo-proibido.com/x", timeout=10)
-        assert False, "deny nao bloqueou"
-    except Exception as e:
-        pass
+    except HTTPError as error:
+        assert error.code == 403
+    else:
+        raise AssertionError("deny nao bloqueou")
     con = sqlite3.connect(db)
     import time as _t; _t.sleep(1)
     rows = con.execute("SELECT url, status FROM bx_trocas").fetchall()
@@ -130,7 +131,7 @@ def test_pool_respeita_o_ratelimit():
     p = Pool([Member(1, "nvidia", "nemotron", 10)])
     p._limiters[1] = (RateLimiter(), RateLimit(por_segundo=1, por_minuto=100))
     ok1, _ = p.pode_chamar(p.membros[0])
-    ok2, espera = p.pode_chamar(p.membros[0])
+    ok2, _ = p.pode_chamar(p.membros[0])
     assert ok1 and not ok2, (ok1, ok2)  # o teto de 1/s bloqueia a segunda
 
 

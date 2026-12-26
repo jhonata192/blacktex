@@ -59,9 +59,9 @@ class SandboxLocal:
         t0 = time.monotonic()
         try:
             r = subprocess.run(
-                ["/bin/bash", "-lc", comando],
+                ["/bin/bash", "--noprofile", "--norc", "-c", comando],
                 cwd=str(self.ws), env=env, timeout=timeout,
-                capture_output=True, text=True)
+                capture_output=True, text=True, check=False)
             return Execucao(comando, r.returncode, r.stdout[-20_000:],
                             r.stderr[-20_000:], time.monotonic() - t0)
         except subprocess.TimeoutExpired as e:

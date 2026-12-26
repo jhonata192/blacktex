@@ -411,6 +411,16 @@ uv_bootstrap_target() {
 # sha256-verified, so the byte authority is pm/lock.json - no astral-latest,
 # no curl|sh.
 UV_CMD=""
+find_uv_binary() {
+    local _root="$1" _candidate
+    for _candidate in "$_root/uv" "$_root"/*/uv; do
+        [ -f "$_candidate" ] || continue
+        printf '%s' "$_candidate"
+        return 0
+    done
+    return 1
+}
+
 ensure_uv() {
     [ -n "$UV_CMD" ] && return 0
     # Always the pinned artifact, never a uv already on PATH: Blackex runs only
@@ -466,7 +476,7 @@ ensure_uv() {
             fail "failed to extract pinned uv archive" uv_unusable
         fi
         local _unpacked
-        _unpacked="$(find "$_tmp" -mindepth 1 -maxdepth 2 -name uv -type f | head -n1)"
+        _unpacked="$(find_uv_binary "$_tmp")" || _unpacked=""
         if [ -z "$_unpacked" ]; then
             rm -rf "$_tmp"
             fail "uv binary not found in the downloaded archive" uv_unusable

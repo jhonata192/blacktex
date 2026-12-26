@@ -35,7 +35,7 @@ class Pool:
         self.membros = membros or []
 
     @classmethod
-    def do_env(cls) -> "Pool":
+    def do_env(cls) -> Pool:
         """Perfis do BLACKEX_LLM_POOL: 'nome|modelo|prioridade;...' com a
         chave de cada um no env (BLACKEX_LLM_KEY_<NOME>) — o padrao dos
         providers custom do Hermes."""

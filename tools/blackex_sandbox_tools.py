@@ -16,15 +16,12 @@ import json
 import os
 from pathlib import Path
 
+from blackex_constants import get_blackex_home
 from tools.registry import registry
 
 
 def _home() -> Path:
-    try:
-        from blackex_constants import get_blackex_home
-        return Path(get_blackex_home())
-    except Exception:
-        return Path.home() / ".blacktex"
+    return Path(get_blackex_home())
 
 
 def _ok(**kw) -> str:

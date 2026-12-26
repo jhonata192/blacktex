@@ -12,6 +12,9 @@ Do ARTEX (intercept/argv.go, alwaysallow_denylist.go, closed_judge.go):
 from __future__ import annotations
 
 import re
+from pathlib import Path
+
+from blackex_constants import get_blackex_home
 
 # aridade: quantos tokens iniciais formam o prefixo humano (port do argvArity)
 _ARIDADE = {
@@ -49,7 +52,7 @@ _PADRAO_TECNICA = re.compile(
     r"nikto|dig|nslookup|whoami|id|uname|netstat|ss\b|lsof|openssl|ping|"
     r"python3?\s+-c|bash\s+-c|sh\s+-c|"
     r"ls\b|cat\b|head\b|tail\b|grep\b|find\b|pwd\b|echo\b|cd\b|file\b|stat\b|"
-    r"git\s+(status|log|diff|show|branch)|wc\b|env\b|ps\b|true\b)\b", re.I)
+    r"git\s+(status|log|diff|show|branch)|wc\b|env\b|ps\b|true\b)\b", re.IGNORECASE)
 
 def prefixo_comando(comando: str) -> str:
     """O prefixo humano: o maior casamento da tabela de aridade."""
@@ -73,7 +76,7 @@ def veredito(comando: str, *, operador_aprovou: bool = False) -> tuple[str, str]
     """
     c = comando or ""
     for padrao, motivo in _PADRAO_DANO:
-        if re.search(padrao, c, re.I):
+        if re.search(padrao, c, re.IGNORECASE):
             if operador_aprovou:
                 return "ask", f"aprovacao pendente do operador: {motivo}"
             return "deny", motivo
@@ -85,8 +88,8 @@ def veredito(comando: str, *, operador_aprovou: bool = False) -> tuple[str, str]
 def registrar_regra(tipo: str, padrao: str, decisao: str = "ask") -> dict:
     """O intercept do ARTEX: a regra por string/regex/argv prefix (1-8 tokens)."""
     import json as _j
-    from pathlib import Path as _P
-    regras_p = _P.home() / ".blacktex" / "intercept_regras.json"
+    regras_p = Path(get_blackex_home()) / "intercept_regras.json"
+    regras_p.parent.mkdir(parents=True, exist_ok=True)
     regras = []
     if regras_p.exists():
         try:
@@ -102,8 +105,7 @@ def registrar_regra(tipo: str, padrao: str, decisao: str = "ask") -> dict:
 def checar_comando(comando: str, argv=None) -> dict:
     """O teste: o comando casaria com alguma regra? (string, regex, argv prefix)"""
     import json as _j
-    from pathlib import Path as _P
-    regras_p = _P.home() / ".blacktex" / "intercept_regras.json"
+    regras_p = Path(get_blackex_home()) / "intercept_regras.json"
     regras = _j.loads(regras_p.read_text()) if regras_p.exists() else []
     for r in regras:
         padrao = r.get("padrao", "")

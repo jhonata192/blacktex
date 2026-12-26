@@ -344,4 +344,4 @@ def detect_status(pkg: str) -> str:
     return "manual-only" if recipe and recipe.get("strategy") == "manual" else "missing"
 
 
-__all__ = ["INSTALL_RECIPES", "detect_status", "blackex_lsp_bin_dir", "reset_install_cache", "try_install"]
+__all__ = ["INSTALL_RECIPES", "blackex_lsp_bin_dir", "detect_status", "reset_install_cache", "try_install"]

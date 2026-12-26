@@ -1,5 +1,4 @@
-import sys, os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sys, os, tempfile
 
 from blackex_decepticon.orquestrador import Orquestrador, OPPLAN, ESPECIALISTAS
 
@@ -51,6 +50,78 @@ def test_opplan_dependencias():
 
 def test_catalogo_tem_especialistas_padrao():
     assert "recon" in ESPECIALISTAS and "exploit" in ESPECIALISTAS
+
+
+def test_worker_daemon_marca_saida_nao_zero_como_blocked():
+    from types import SimpleNamespace
+    from blackex_artex.especialistas import construir_despachante_daemon
+    import subprocess
+    from unittest.mock import patch
+
+    def run(*_args, **_kwargs):
+        return SimpleNamespace(returncode=2, stdout="", stderr="falha")
+
+    with patch.object(subprocess, "run", run):
+        resultado = construir_despachante_daemon()("https://alvo.example", "recon")
+
+    assert resultado["estado"] == "BLOCKED", resultado
+    assert "codigo 2" in resultado["motivo"], resultado
+
+
+def test_worker_daemon_prende_cli_filhos_ao_perfil():
+    import subprocess
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from agent.runtime_scope import bind_profile_scope
+    from blackex_artex.especialistas import PROMPTS, construir_despachante_daemon
+
+    home = os.path.join(tempfile.mkdtemp(), "served-profile")
+    os.makedirs(home)
+    capturado = {}
+
+    def run(*args, **kwargs):
+        capturado["args"] = args
+        capturado.update(kwargs)
+        return SimpleNamespace(returncode=0, stdout="observacao", stderr="")
+
+    with bind_profile_scope(home):
+        with patch.object(subprocess, "run", run):
+            resultado = construir_despachante_daemon()(
+                "https://alvo.example", "intent_id: 42\nverifier: validar achado")
+
+    assert capturado["env"]["BLACKEX_HOME"] == home, capturado
+    assert "intent_id: 42" in capturado["args"][0][-1], capturado
+    assert "use esse ID em todo record_fact/report_finding" in capturado["args"][0][-1]
+    assert PROMPTS["verifier"] in capturado["args"][0][-1], capturado
+    assert PROMPTS["recon"] not in capturado["args"][0][-1], capturado
+    assert "blackex_verify_sqli" in capturado["args"][0][-1]
+    assert "proof_traffic_ids" in capturado["args"][0][-1]
+    assert "blackex_attach_evidence" in capturado["args"][0][-1]
+    assert "Nunca chame blackex_prove_goal diretamente" in capturado["args"][0][-1]
+    assert resultado == {"estado": "OBSERVATIONS", "notas": "observacao"}, resultado
+
+
+def test_tool_task_passa_prompt_do_especialista_escolhido():
+    from unittest.mock import patch
+    from blackex_artex.integracao import BlackexRuntime
+    from blackex_artex.especialistas import PROMPTS
+
+    runtime = BlackexRuntime()
+    runtime.grafo.escopo("allow", "alvo.example")
+    capturado = {}
+
+    def delegate_task(**kwargs):
+        capturado.update(kwargs)
+        return '{"results":[{"status":"completed","summary":"verificado"}]}'
+
+    with patch("agent.subagents.spawn.delegate_task", delegate_task):
+        resposta = runtime.tool_task(
+            "verifier", "api.alvo.example", "verificar achado", parent_agent=object())
+
+    assert "verifier" in capturado["goal"]
+    assert PROMPTS["verifier"] in capturado["context"]
+    assert PROMPTS["recon"] not in capturado["context"]
+    assert '"estado": "OBSERVATIONS"' in resposta
 
 
 if __name__ == "__main__":

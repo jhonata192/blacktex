@@ -1,6 +1,6 @@
 """Testes da camada Decepticon: roe, autorizacao, passiva (TDD)."""
-import sys, os, tempfile
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import json
+import sys, tempfile
 
 from blackex_decepticon import governanca as G
 

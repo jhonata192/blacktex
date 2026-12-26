@@ -638,7 +638,8 @@ def setup_opsec(config: dict) -> None:
         cmd = instrucao_install("linux", so["distro"])
         _pi(f"Rodando: {cmd[:120]}...")
         try:
-            r = _sp.run(cmd, shell=True, timeout=600)
+            # Commands come from the fixed distro table and include package-manager pipelines.
+            r = _sp.run(cmd, shell=True, timeout=600, check=False)  # noqa: S602
             ok, bin_ = proton_instalado()
             if ok:
                 _pi(f"Proton VPN CLI instalado ({bin_}).")

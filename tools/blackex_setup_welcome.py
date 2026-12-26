@@ -111,8 +111,9 @@ def instalar_proton() -> str:
         return f"o Proton VPN já está instalado ({bin_})"
     cmd = instrucao_install("linux", so["distro"])
     try:
-        r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                           timeout=300)
+        # Commands come from the fixed distro table and include package-manager pipelines.
+        r = subprocess.run(cmd, shell=True,  # noqa: S602
+                           capture_output=True, text=True, timeout=300, check=False)
         ok = proton_instalado()[0]
         return (f"instalação {'ok' if ok else 'falhou'}\n"
                 f"stdout: {r.stdout[-500:]} stderr: {r.stderr[-500:]}")

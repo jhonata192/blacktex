@@ -100,6 +100,12 @@ class Governador:
         try:
             r = envio(url, *args, **kw)
             status = getattr(r, "status", None)
+            if status is None and isinstance(r, (list, tuple)):
+                statuses = [getattr(item, "status", None) for item in r]
+                status = next((value for value in reversed(statuses)
+                               if value in (429, 503)), None)
+                if status is None and statuses:
+                    status = statuses[-1]
             if status in (429, 503):
                 self.falhou(host, status)
             else:

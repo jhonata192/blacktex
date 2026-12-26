@@ -1,11 +1,10 @@
 """Testes da paridade do ARTEX (COMPARACAO-ARTEX.md): round acceptance,
 coverage frontier, wrap-up, budgets from env, not_before."""
 import sys, os, tempfile
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.grafo import GrafoBlackex
 from blackex_artex.paridade import (budgets_from_env, coverage_frontier,
-                                    round_acceptance, wrapup_mensagem,
+                                    has_pending_intents, round_acceptance, wrapup_mensagem,
                                     Frontier, MARGEM_WRAPUP)
 from blackex_artex.orcamento import BudgetLedger
 
@@ -48,7 +47,7 @@ def test_coverage_frontier_deriva_do_grafo():
 def test_round_acceptance_forca_despacho_com_frontier():
     d = tempfile.mkdtemp()
     g = _grafo(d)
-    (gid,) = g.definir_goals(["acesso total"])
+    g.definir_goals(["acesso total"])
     g.con.execute("INSERT INTO bx_assets(tipo, valor, criado_em) VALUES('subdomain','alvo.com',0)")
     g.con.commit()
     from blackex_artex.planner_worker import Decisao
@@ -65,8 +64,55 @@ def test_round_acceptance_nao_bloqueia_sem_goals():
     assert round_acceptance(g, d0) is None
 
 
+def test_scheduled_intents_wait_without_duplicate_or_forced_dispatch():
+    import time
+    from blackex_artex.engine import Engine, EstadoTarefa
+    from blackex_artex.planner_worker import Planner
+
+    g = GrafoBlackex(":memory:")
+    (goal_id,) = g.definir_goals(["testar janela de manutenção"])
+    future_id = g.add_intent(
+        goal_id, "explorar: testar janela de manutenção",
+        not_before=time.time() + 3600)
+    decision = Planner(g).rodada()
+
+    assert decision.intents == []
+    assert round_acceptance(g, decision) is None
+    assert has_pending_intents(g)
+    executed = []
+    engine = Engine(g, modo_worker="local", acoes_worker={
+        "explorar": lambda title: executed.append(title) or {"resumo": "done"}})
+    engine._rodada(EstadoTarefa(id=goal_id))
+    assert executed == []
+    assert next(i for i in g.overview()["intents"] if i["id"] == future_id)["estado"] == "aberta"
+
+    due_id = g.add_intent(
+        goal_id, "explorar: janela vencida", not_before=time.time() - 1)
+    engine._rodada(EstadoTarefa(id=goal_id))
+    assert executed == ["explorar: janela vencida"]
+    assert next(i for i in g.overview()["intents"] if i["id"] == due_id)["estado"] == "done"
+    assert has_pending_intents(g), "future intent keeps the daemon alive"
+
+
+def test_legacy_intent_table_migrates_scheduled_time_column():
+    import sqlite3
+
+    path = os.path.join(tempfile.mkdtemp(), "legacy.db")
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE bx_intents (id INTEGER PRIMARY KEY, goal_id INTEGER, "
+                "titulo TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'aberta', "
+                "pais TEXT NOT NULL DEFAULT '[]', yields TEXT NOT NULL DEFAULT '[]', "
+                "resumo TEXT NOT NULL DEFAULT '', criado_em REAL NOT NULL)")
+    con.commit()
+    con.close()
+
+    graph = GrafoBlackex(path)
+
+    columns = {row[1] for row in graph.con.execute("PRAGMA table_info(bx_intents)")}
+    assert "not_before" in columns
+
+
 def test_wrapup_mensagem_no_fim_do_budget():
-    d = tempfile.mkdtemp()
     L = BudgetLedger(tokens_max=1000, steps_max=100)
     assert wrapup_mensagem(L) == "", "budget cheio: sem wrapup"
     L.registrar_worker(tokens=980, steps=1)

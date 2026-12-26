@@ -1,6 +1,5 @@
 """Testes da sandbox Blackex (TDD): bloqueios, timeout, daemon HTTP."""
 import sys, os, tempfile, time
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_decepticon.sandbox import SandboxLocal, SandboxDaemon, cliente_exec
 

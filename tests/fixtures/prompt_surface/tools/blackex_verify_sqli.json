@@ -1,0 +1,24 @@
+{
+  "description": "Veredito de SQLi por baseline, reparo e reprodução em duas passadas. Captura requests/responses reais e retorna baseline_traffic_ids e proof_traffic_ids; só o veredito confirmed sustenta um achado.",
+  "name": "blackex_verify_sqli",
+  "parameters": {
+    "properties": {
+      "param": {
+        "type": "string"
+      },
+      "url_modelo": {
+        "description": "URL com query; o parametro e trocado",
+        "type": "string"
+      },
+      "valor_atual": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "url_modelo",
+      "param",
+      "valor_atual"
+    ],
+    "type": "object"
+  }
+}

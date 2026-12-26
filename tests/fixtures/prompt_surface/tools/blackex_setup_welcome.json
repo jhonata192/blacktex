@@ -1,0 +1,9 @@
+{
+  "description": "PRIMEIRA ETAPA (a alma manda rodar na 1ª mensagem da sessão): detecta o sistema do operador em um comando e oferta o Proton VPN CLI (a camada opsec). Se já está instalado, diz em uma linha e segue.",
+  "name": "blackex_setup_welcome",
+  "parameters": {
+    "properties": {},
+    "required": [],
+    "type": "object"
+  }
+}

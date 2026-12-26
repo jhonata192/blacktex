@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover - stripped/scaffold installs only
 logger = logging.getLogger("blackex_state_holders")
 
 _IS_WINDOWS = sys.platform == "win32"
-_BLACKEX_EXECUTABLES = frozenset({"blackex", "blackex", "blackex-acp"})
+_BLACKEX_EXECUTABLES = frozenset({"blackex", "blackex-acp"})
 _BLACKEX_PYTHON_MODULES = frozenset({"acp_adapter", "blackex_cli.main"})
 _BLACKEX_PYTHON_SCRIPTS = frozenset({"blackex_cli/main.py", "run_agent.py"})
 _PYTHON_SHORT_OPTIONS_WITH_OPERANDS = frozenset({"Q", "W", "X"})

@@ -1,6 +1,5 @@
 """Testes dos pacotes finais: knowledge, jepa, sourceintel, landlock, mcp/ponte."""
 import sys, os, json
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.finais import consultar, classificar, _forma, Mundo, extrair_fonte
 from blackex_artex.ponte import mcp_listar, atribuir_url
@@ -49,7 +48,9 @@ def test_landlock_disponivel_ou_nao():
     # o teste so prova a deteccao (o aplicar e irreversivel: nao roda no teste)
     r = disponivel()
     assert isinstance(r, bool)
-    p = Politica().permitir("/tmp", ler=True, escrever=True)
+    from blackex_constants import get_scratch_dir
+
+    p = Politica().permitir(str(get_scratch_dir()), ler=True, escrever=True)
     assert len(p.regras) == 1
 
 

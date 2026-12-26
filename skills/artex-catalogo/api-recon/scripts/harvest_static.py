@@ -114,8 +114,8 @@ def chunk_urls(base, js_text):
     return out
 
 # ---- endpoint / route extraction -------------------------------------------
-API_HINT = re.compile(r'/(?:api|rest|service|services|gateway|graphql|v\d|web|admin|backend|open)\b', re.I)
-ASSET_EXT = re.compile(r'\.(js|css|png|jpe?g|svg|gif|woff2?|ttf|ico|map|json|mp4|webp)(\?|$)', re.I)
+API_HINT = re.compile(r'/(?:api|rest|service|services|gateway|graphql|v\d|web|admin|backend|open)\b', re.IGNORECASE)
+ASSET_EXT = re.compile(r'\.(js|css|png|jpe?g|svg|gif|woff2?|ttf|ico|map|json|mp4|webp)(\?|$)', re.IGNORECASE)
 
 def extract_endpoints(js_text):
     paths = set()
@@ -149,10 +149,9 @@ def main():
     jsdir = os.path.join(outdir, "js"); os.makedirs(jsdir, exist_ok=True)
 
     print(f"[*] entry: {base}")
-    html, status = fetch(base)
+    html, _status = fetch(base)
     with open(os.path.join(outdir, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(html)
-    origin = origin_of(base)
 
     # initial scripts from HTML
     srcs = set(re.findall(r'<script[^>]+src="([^"]+\.js[^"]*)"', html))
@@ -184,7 +183,8 @@ def main():
         new_urls = set()
         for lp in frontier:
             try: txt = open(lp, encoding="utf-8", errors="ignore").read()
-            except: continue
+            except OSError:
+                continue
             for cu in chunk_urls(base, txt):
                 if cu not in seen_urls: new_urls.add(cu)
         seen_urls |= new_urls
@@ -199,7 +199,8 @@ def main():
     all_manifest = set()
     for lp in list(have.values()):
         try: all_manifest |= chunk_urls(base, open(lp, encoding="utf-8", errors="ignore").read())
-        except: pass
+        except OSError:
+            continue
     missing = [u for u in all_manifest if u not in have]
     if missing:
         with ThreadPoolExecutor(max_workers=24) as ex:
@@ -214,7 +215,8 @@ def main():
     api, other, routes = set(), set(), set()
     for lp in have.values():
         try: txt = open(lp, encoding="utf-8", errors="ignore").read()
-        except: continue
+        except OSError:
+            continue
         a, o = extract_endpoints(txt); api |= a; other |= o
         routes |= extract_routes(txt)
 

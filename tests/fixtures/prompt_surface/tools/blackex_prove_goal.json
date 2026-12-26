@@ -1,0 +1,19 @@
+{
+  "description": "Prova um goal com achado confirmado do intent desse goal, após revalidar tráfego de prova, hashes e escopo atual. Fato do alvo não prova.",
+  "name": "blackex_prove_goal",
+  "parameters": {
+    "properties": {
+      "achado_id": {
+        "type": "integer"
+      },
+      "goal_id": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "goal_id",
+      "achado_id"
+    ],
+    "type": "object"
+  }
+}

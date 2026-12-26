@@ -62,11 +62,11 @@ def envolver_dado(nome: str, conteudo: str) -> str:
     """Envelopa output de ferramenta como dado. Quebra a propria marcador
     dentro do conteudo para nao forjar/fechar a quarentena (padrao do
     Decepticon) e desfigura tokens especiais de chat template."""
-    seguro = re.sub("data_blackex", "data​blackex", conteudo,
+    seguro = re.sub("data_blackex", "data\u200bblackex", conteudo,
                     flags=re.IGNORECASE)
     # o alvo nao pode forjar nem fechar a quarentena: quebra a marcador
     # untrusted_tool_output no conteudo (padrao do Decepticon GHSA-g5f9)
-    seguro = re.sub("untrusted_tool_output", "untrusted_tool​output",
+    seguro = re.sub("untrusted_tool_output", "untrusted_tool\u200boutput",
                     seguro, flags=re.IGNORECASE)
     seguro = re.sub(r"<\|", "‹", seguro)
     seguro = re.sub(r"\|>", "›", seguro)

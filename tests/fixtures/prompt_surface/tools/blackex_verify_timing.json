@@ -1,0 +1,26 @@
+{
+  "description": "Veredito de blind SQLi por tempo contra baseline, com reprodução e tráfego capturado. Retorna baseline_traffic_ids e proof_traffic_ids; só o veredito confirmed sustenta um achado.",
+  "name": "blackex_verify_timing",
+  "parameters": {
+    "properties": {
+      "delay_s": {
+        "type": "number"
+      },
+      "param": {
+        "type": "string"
+      },
+      "url_modelo": {
+        "type": "string"
+      },
+      "valor_atual": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "url_modelo",
+      "param",
+      "valor_atual"
+    ],
+    "type": "object"
+  }
+}

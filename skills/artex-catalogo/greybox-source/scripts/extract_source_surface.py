@@ -417,8 +417,7 @@ def normalize_route_path(raw: str) -> str:
 
 def normalize_rel_file(raw: str) -> str:
     f = raw.strip().replace("\\", "/")
-    if f.startswith("./"):
-        f = f[2:]
+    f = f.removeprefix("./")
     if not f:
         return ""
     cleaned = posixpath.normpath(f)
@@ -631,8 +630,7 @@ def java_annotation_targets_class(lines: list[str], idx: int) -> bool:
 
 def nextjs_route_path(rel_path: str) -> tuple[str, bool, bool]:
     p = normalize_rel_file(rel_path)
-    if p.startswith("src/"):
-        p = p[4:]
+    p = p.removeprefix("src/")
     if p.startswith("app/api/"):
         base = posixpath.basename(p)
         stem, _ = posixpath.splitext(base)
@@ -642,8 +640,7 @@ def nextjs_route_path(rel_path: str) -> tuple[str, bool, bool]:
     if p.startswith("pages/api/"):
         trimmed = p[len("pages") :]
         trimmed, _ = posixpath.splitext(trimmed)
-        if trimmed.endswith("/index"):
-            trimmed = trimmed[: -len("/index")]
+        trimmed = trimmed.removesuffix("/index")
         return normalize_route_path(trimmed), False, True
     return "", False, False
 
@@ -1051,9 +1048,7 @@ def extract_sinks(
         elif lang == "php" and RE_SSRF_PHP.search(line):
             add("ssrf", ln, "php_url_fetch", line)
 
-        if lang == "python" and RE_SSTI_PY.search(line):
-            add("ssti", ln, "template_render", line)
-        elif lang in ("javascript", "typescript") and RE_SSTI_JS.search(line):
+        if lang == "python" and RE_SSTI_PY.search(line) or lang in ("javascript", "typescript") and RE_SSTI_JS.search(line):
             add("ssti", ln, "template_render", line)
         elif lang == "java" and RE_SSTI_JAVA.search(line):
             add("ssti", ln, "Velocity.evaluate", line)

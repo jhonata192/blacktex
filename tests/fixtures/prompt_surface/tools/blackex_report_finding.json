@@ -1,0 +1,37 @@
+{
+  "description": "Registra um achado candidato com PoC. Começa como hipótese; blackex_attach_evidence só confirma após tráfego de prova capturado, íntegro e autorizado.",
+  "name": "blackex_report_finding",
+  "parameters": {
+    "properties": {
+      "classe": {
+        "type": "string"
+      },
+      "intent_id": {
+        "type": "integer"
+      },
+      "poc": {
+        "type": "string"
+      },
+      "severidade": {
+        "enum": [
+          "info",
+          "low",
+          "medium",
+          "high",
+          "critical"
+        ],
+        "type": "string"
+      },
+      "titulo": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "intent_id",
+      "titulo",
+      "severidade",
+      "poc"
+    ],
+    "type": "object"
+  }
+}

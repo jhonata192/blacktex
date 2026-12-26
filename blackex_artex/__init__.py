@@ -7,10 +7,10 @@ Toda conclusao do worker vira dado no grafo; dado nao instrui.
 """
 from .grafo import GrafoAssets, GrafoExploracao, Intent, Fato, Achado
 
-__all__ = ["GrafoAssets", "GrafoExploracao", "Intent", "Fato", "Achado"]
+__all__ = ["Achado", "Fato", "GrafoAssets", "GrafoExploracao", "Intent"]
 
 
 def _raiz_projeto() -> str:
-    """A raiz do projeto (pasta que contem blackex_artex/)."""
-    import os as _os
-    return _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+    """A raiz do projeto, resolvida pelo helper canônico do CLI."""
+    from blackex_cli._startup_fast import project_root_str
+    return project_root_str()

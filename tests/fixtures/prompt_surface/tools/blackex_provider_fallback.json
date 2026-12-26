@@ -1,0 +1,9 @@
+{
+  "description": "O fallback de provedores LLM do OPERADOR (o padrao llmpool do ARTEX): le os perfis que o operador configurou no env BLACKEX_LLM_POOL. As chaves sao do operador, nunca do código.",
+  "name": "blackex_provider_fallback",
+  "parameters": {
+    "properties": {},
+    "required": [],
+    "type": "object"
+  }
+}

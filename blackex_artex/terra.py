@@ -39,7 +39,7 @@ class Politica:
     def __init__(self) -> None:
         self.regras: list[tuple[str, int]] = []
 
-    def permitir(self, caminho: str, ler: bool = True, escrever: bool = False) -> "Politica":
+    def permitir(self, caminho: str, ler: bool = True, escrever: bool = False) -> Politica:
         dir_ = _LANDLOCK_ACCESS_FS_READ_DIR | _LANDLOCK_ACCESS_FS_READ_FILE
         r = dir_ | (_LANDLOCK_ACCESS_FS_WRITE_FILE | _LANDLOCK_ACCESS_FS_MAKE_REG
                     if escrever else 0)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
+import re
 from dataclasses import dataclass, field
 
 from .grafo import GrafoBlackex
@@ -93,6 +94,14 @@ class Engine:
                 return fn
         return None
 
+    @staticmethod
+    def _tecnica_do_intent(titulo: str) -> str:
+        match = re.search(r"priorize técnica:\s*([a-z0-9_-]+)", titulo, re.IGNORECASE)
+        if match:
+            return match.group(1).lower()
+        papel = titulo.split(":", 1)[0].strip().lower()
+        return papel if papel in {"recon", "exploit", "verifier", "reporter"} else "generico"
+
     def _rodada(self, estado: EstadoTarefa) -> None:
         """Uma rodada: planner emite, workers executam, budget governa."""
         # steering (padrao steer_work do ARTEX): o operador muda o rumo da
@@ -113,7 +122,7 @@ class Engine:
         if not self.ledger.permitido():
             return
         medidor = self.ledger.abrir_rodada_planner()
-        decisao = self.planner.rodada()
+        decisao = self.planner.rodada(self._alvo_engajamento)
         medidor.registrar(turnos=1)  # conta ANTES de fechar
         # round acceptance (paridade ARTEX): goal aberto + frontier nao vazio
         # e o planner parou = o planner DEVE despachar
@@ -122,18 +131,28 @@ class Engine:
         if exigencia:
             decisao.intents.append(f"cobrir: {exigencia}")
             decisao.motivos.append(exigencia)
+            goals_abertos = self.g.goals_abertos()
+            if goals_abertos:
+                decisao.intent_goal_ids.append(goals_abertos[0]["id"])
         self.ledger.fechar_rodada_planner()
         estado.rodadas += 1
         # RETOMADA (o padrao do ARTEX: worker morto -> o intent volta para a
         # fila): os intents abertos de rodadas anteriores que perderam o worker
         # entram na fila de despacho desta rodada.
+        agora = time.time()
         intents_criados = [i["id"] for i in self.g.overview()["intents"]
-                           if i["estado"] == "aberta"]
-        for titulo, motivo in zip(decisao.intents, decisao.motivos):
+                           if i["estado"] == "aberta"
+                           and (i.get("not_before") is None
+                                or i["not_before"] <= agora)]
+        for index, (titulo, motivo) in enumerate(zip(decisao.intents, decisao.motivos)):
             # 0..N intents por rodada; 0 com motivo e legitimo (padrao ARTEX)
             ov = self.g.overview()
-            goal_aberto = next((g for g in ov["goals"] if g["estado"] == "aberto"), None)
-            iid = self.g.add_intent(goal_aberto["id"] if goal_aberto else None, titulo)
+            goal_id = (decisao.intent_goal_ids[index]
+                       if index < len(decisao.intent_goal_ids) else None)
+            if goal_id is None:
+                goal_aberto = next((g for g in ov["goals"] if g["estado"] == "aberto"), None)
+                goal_id = goal_aberto["id"] if goal_aberto else None
+            iid = self.g.add_intent(goal_id, titulo)
             intents_criados.append(iid)
         for gid, aid in decisao.prove:
             pass  # prove_goal ja foi feito pelo planner (grafo)
@@ -165,9 +184,12 @@ class Engine:
                 continue
             try:
                 resultado = fn(intent["titulo"])
-                self.worker.executar(iid, lambda: resultado)
+                Worker(self.g, self._alvo_engajamento,
+                       self._tecnica_do_intent(intent["titulo"])).executar(
+                           iid, lambda: resultado)
             except Exception as e:
-                self.worker.executar(iid, lambda: (_ for _ in ()).throw(e))
+                self.worker.executar(
+                    iid, lambda error=e: (_ for _ in ()).throw(error))
         self.acordar()  # write-back acorda o planner
 
     def _worker_em_fundo(self, iid: int, intent: dict) -> None:
@@ -176,22 +198,16 @@ class Engine:
         certo: cms:wordpress, api:rest... nao 'generico')."""
         titulo = intent.get("titulo", "")
         alvo = self._alvo_engajamento
-        objetivo = titulo
+        objetivo = f"intent_id: {iid}\n{titulo}"
         # a tecnica: o titulo do intent nomeia a classe (recon, verify, race...)
-        tecnica = "generico"
-        for chave in ("recon", "verify_sqli", "verify_timing", "race_http",
-                      "raw_http", "oob_probe", "desync_probe", "nuclei_scan",
-                      "http_probe", "batch_probe", "ct_expand"):
-            if chave in titulo.lower():
-                tecnica = chave
-                break
         try:
             resultado = self.despachante(alvo, objetivo)
         except Exception as e:
             resultado = {"estado": "BLOCKED",
                          "motivo": f"{type(e).__name__}: {e}"}
         try:
-            self.worker.executar(iid, lambda: resultado)
+            Worker(self.g, alvo, self._tecnica_do_intent(titulo)).executar(
+                iid, lambda: resultado)
         except Exception:
             pass
         finally:

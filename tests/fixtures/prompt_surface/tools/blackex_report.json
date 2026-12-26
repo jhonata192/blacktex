@@ -1,0 +1,19 @@
+{
+  "description": "Entregavel dos achados: markdown|json|csv|sarif (SARIF 2.1.0). Zero achados e resultado valido.",
+  "name": "blackex_report",
+  "parameters": {
+    "properties": {
+      "formato": {
+        "enum": [
+          "markdown",
+          "json",
+          "csv",
+          "sarif"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  }
+}

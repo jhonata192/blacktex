@@ -20,6 +20,7 @@ class Decisao:
     espera: str = ""
     sugestoes: list = field(default_factory=list)
     evitar_tecnicas: list = field(default_factory=list)
+    intent_goal_ids: list[int] = field(default_factory=list)
 
 
 class Planner:
@@ -32,6 +33,32 @@ class Planner:
     def __init__(self, grafo: GrafoBlackex) -> None:
         self.g = grafo
 
+    @staticmethod
+    def _intent_exploracao(goal_text: str, decisao: Decisao) -> tuple[str, str]:
+        evitadas = set(decisao.evitar_tecnicas)
+        prioridade = next((item["tecnica"] for item in decisao.sugestoes
+                           if item.get("resultado") in {"confirmado", "parcial"}
+                           and item.get("tecnica") not in evitadas), None)
+        partes = []
+        motivo = f"goal: {goal_text}"
+        if prioridade:
+            partes.append(f"priorize técnica: {prioridade}")
+            motivo += f"; histórico positivo para {prioridade}"
+        if evitadas:
+            nomes = ", ".join(sorted(evitadas))
+            partes.append(f"evite técnicas sem resultado: {nomes}")
+            motivo += f"; evite repetições: {nomes}"
+        instrucao = f"explorar: {goal_text}"
+        if partes:
+            instrucao += " | " + " | ".join(partes)
+        return instrucao, motivo
+
+    @staticmethod
+    def _intent_verificacao(achado: dict) -> tuple[str, str]:
+        titulo = f"verifier: achado {achado['id']}"
+        motivo = f"verificar candidato {achado['id']}: {achado['titulo']}"
+        return titulo, motivo
+
     def rodada(self, alvo: str = "") -> Decisao:
         d = Decisao()
         ov = self.g.overview()
@@ -43,13 +70,13 @@ class Planner:
             d.evitar_tecnicas = [e["tecnica"] for e in self._mem.evitar(contexto_do_alvo(alvo))]
         except Exception:
             pass
-        agora = __import__("time").time()
-        # not_before: intents agendados ficam fora da fila ate a janela
-        prontos = [i for i in ov["intents"] if not i.get("not_before") or i["not_before"] <= agora]
-        agendados = [i for i in ov["intents"] if i.get("not_before") and i["not_before"] > agora]
-        abertas = {i["titulo"] for i in prontos
+        # Scheduled intents still cover their goal; the engine dispatches
+        # them only after not_before.
+        abertas = {(i["goal_id"], i["titulo"]) for i in ov["intents"]
                    if i["estado"] in ("aberta", "rodando")}
-        feitas = {i["titulo"] for i in ov["intents"] if i["estado"] == "done"}
+        feitas = {(i["goal_id"], i["titulo"]) for i in ov["intents"]
+                  if i["estado"] == "done"}
+        intents_por_id = {i["id"]: i for i in ov["intents"]}
         for goal in self.g.goals_abertos():
             # 1) algum achado confirmado deste goal prova?
             for ach in ov["achados"]:
@@ -62,10 +89,23 @@ class Planner:
                         d.prove.append((goal["id"], ach["id"]))
             # 2) goal ainda aberto e sem cobertura? emite intent
             if any(g["id"] == goal["id"] for g in self.g.goals_abertos()):
-                titulo = f"explorar: {goal['texto']}"
-                if titulo not in abertas and titulo not in feitas:
+                candidatos = [
+                    ach for ach in ov["achados"]
+                    if ach["confianca"] == "hipotese"
+                    and (intent := intents_por_id.get(ach["intent_id"]))
+                    and intent["goal_id"] == goal["id"]
+                ]
+                verificacao = next((ach for ach in candidatos
+                                    if (goal["id"],
+                                        f"verifier: achado {ach['id']}") not in feitas), None)
+                if verificacao:
+                    titulo, motivo = self._intent_verificacao(verificacao)
+                else:
+                    titulo, motivo = self._intent_exploracao(goal["texto"], d)
+                if (goal["id"], titulo) not in abertas and (goal["id"], titulo) not in feitas:
                     d.intents.append(titulo)
-                    d.motivos.append(f"goal {goal['id']} sem cobertura")
+                    d.motivos.append(f"goal {goal['id']} sem cobertura; {motivo}")
+                    d.intent_goal_ids.append(goal["id"])
         if not d.intents and not d.prove:
             d.espera = ("sem direcao nova: metas cobertas por intents abertos "
                         "ou ja provadas")
@@ -92,22 +132,42 @@ class Worker:
         if isinstance(resultado, dict):
             for fato in resultado.get("fatos", []):
                 self.g.record_fact(intent_id, fato, source="worker")
+            notas = resultado.get("notas", [])
+            if isinstance(notas, str):
+                notas = [notas]
+            for nota in notas:
+                if isinstance(nota, str) and nota.strip():
+                    self.g.record_fact(intent_id, nota.strip(), source="worker")
+            finding_ids = []
             for ach in resultado.get("achados", []):
-                self.g.report_finding(
+                finding_ids.append(self.g.report_finding(
                     intent_id, ach.get("titulo", ""), ach.get("severidade", "info"),
-                    ach.get("classe", ""), ach.get("poc", ""), ach.get("evidencia"))
-        self.g.intent_estado(intent_id, "done",
-                             str(resultado.get("resumo", ""))[:200])
+                    ach.get("classe", ""), ach.get("poc", ""), ach.get("evidencia")))
+        else:
+            finding_ids = []
+        dados = resultado if isinstance(resultado, dict) else {"resumo": str(resultado)}
+        bloqueado = str(dados.get("estado", "")).casefold() == "blocked"
+        estado_intent = "blocked" if bloqueado else "done"
+        resumo = str(dados.get("resumo", dados.get("motivo", "")))[:200]
+        self.g.intent_estado(intent_id, estado_intent, resumo)
         # memoria preditiva: o resultado alimenta o banco (sem token, <1ms)
         try:
             db = self.g.con.execute("PRAGMA database_list").fetchall()[0][2]
             mem = MemoriaPreditiva(db)
-            ach = resultado.get("achados", []) if isinstance(resultado, dict) else []
-            resultado_r = ("confirmado" if any(
-                a.get("evidencia") for a in ach) else "negativo")
+            confirmados = any(self.g.con.execute(
+                "SELECT confianca FROM bx_achados WHERE id=?", (finding_id,)
+            ).fetchone()[0] == "confirmado" for finding_id in finding_ids)
+            marcado_parcial = str(dados.get("estado", "")).casefold() in {
+                "inconclusive", "partial", "observations"}
+            resultado_r = (
+                "confirmado" if confirmados else
+                "bloqueado" if bloqueado else
+                "parcial" if marcado_parcial or finding_ids else
+                "negativo"
+            )
             mem.registrar(contexto_do_alvo(self._alvo or ""),
                           self._tecnica or "generico", resultado_r,
-                          str(resultado.get("resumo", ""))[:200])
+                          resumo)
         except Exception:
             pass  # a memoria nunca derruba o worker
-        return {"intent": intent_id, "estado": "done", "resultado": resultado}
+        return {"intent": intent_id, "estado": estado_intent, "resultado": resultado}

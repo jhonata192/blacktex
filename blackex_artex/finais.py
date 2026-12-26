@@ -27,7 +27,8 @@ _DATA = _RAIZ / "knowledge" / "data"
 
 
 def pack_carregado() -> bool:
-    return (_DATA / "attack.json").exists()
+    return all((_DATA / f"{source}.json").is_file()
+               for source in ("attack", "wstg", "cwe"))
 
 
 def consultar(tipo: str, termo: str) -> list[dict]:
@@ -116,9 +117,9 @@ class Mundo:
 
 # ------------------------------------------------------------ sourceintel
 _PADRAO_ROTAS = re.compile(
-    r"[\"'](/[\w/\-\.]*)[\"']", re.I)
+    r"[\"'](/[\w/\-\.]*)[\"']", re.IGNORECASE)
 _PADRAO_SECRETOS = re.compile(
-    r"(?:api[_-]?key|secret|token|password)\s*[:=]\s*[\"']([A-Za-z0-9_\-/+=]{16,})[\"']", re.I)
+    r"(?:api[_-]?key|secret|token|password)\s*[:=]\s*[\"']([A-Za-z0-9_\-/+=]{16,})[\"']", re.IGNORECASE)
 
 
 def extrair_fonte(codigo: str) -> dict:

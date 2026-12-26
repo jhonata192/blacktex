@@ -1,0 +1,23 @@
+{
+  "description": "Steering (padrao steer_work do ARTEX): muda o rumo do engajamento VIVO — 'goal novo' (texto), 'intente' (titulo de intent extra) ou 'parar'. O daemon aplica na proxima rodada; nada do trabalho vivo se perde.",
+  "name": "blackex_steer",
+  "parameters": {
+    "properties": {
+      "alvo": {
+        "type": "string"
+      },
+      "comando": {
+        "enum": [
+          "goal novo",
+          "intente",
+          "parar"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "comando"
+    ],
+    "type": "object"
+  }
+}

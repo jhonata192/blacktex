@@ -107,9 +107,6 @@ ORDER BY CASE resultado WHEN 'confirmado' THEN 0 WHEN 'parcial' THEN 1
             metrica_depois = max(antes, 0.0)
         if metrica_depois < antes - 0.15:
             # piorou além da tolerância: a lição vai para o histórico SEM promoção
-            v_antiga = self.con.execute(
-                "SELECT MAX(versao) FROM bx_hackbot_licoes WHERE tecnica=? AND contexto=?",
-                (tecnica, contexto)).fetchone()[0] or 0
             self.con.execute(
                 "INSERT INTO bx_hackbot_licoes_hist(licao_id, versao, licao, metrica, arquivada_em)"
                 " SELECT id, versao, licao, metrica_depois, ? FROM bx_hackbot_licoes"
@@ -120,7 +117,7 @@ ORDER BY CASE resultado WHEN 'confirmado' THEN 0 WHEN 'parcial' THEN 1
         v = (self.con.execute(
             "SELECT MAX(versao) FROM bx_hackbot_licoes WHERE tecnica=? AND contexto=?",
             (tecnica, contexto)).fetchone()[0] or 0) + 1
-        cur = self.con.execute("""
+        self.con.execute("""
 INSERT OR REPLACE INTO bx_hackbot_licoes
   (tecnica, contexto, versao, licao, metrica_antes, metrica_depois, promovida, criado_em)
 VALUES(?,?,?,?,?,?,1,?)""", (tecnica, contexto, v, licao, antes,

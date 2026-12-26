@@ -72,8 +72,19 @@ Observation is not classification. What the agent saw is fact; what it suspects 
 | `blacktex_roe_create` / `blacktex_authorized` | materialized RoE; authorization matrix |
 | `blacktex_ct_expand` | passive discovery via Certificate Transparency |
 | `blacktex_ask_operator` | ask the operator mid-run |
-| `blacktex_report` | full deliverable: executive summary, severity matrix, evidence |
+| `blacktex_report` | full deliverable: executive summary, severity matrix, evidence; Markdown, JSON, CSV, and SARIF 2.1.0 |
 | `blacktex_overview` | read both graphs |
+
+### Finding verification
+
+`blackex_verify_sqli` and `blackex_verify_timing` capture the requests and responses they send.
+They return separate `baseline_traffic_ids` and `proof_traffic_ids`; only a `confirmed` verdict
+promotes the exact exchanges used by the verifier into proof candidates. Record the finding with
+its PoC, attach the baseline as `baseline` and the returned proof IDs as `proof`, then call
+`blackex_prove_goal`. A finding remains a hypothesis until that evidence is attached. Manually
+recorded exchanges and generic probes can support an investigation, but cannot confirm a finding.
+Goal proof rechecks capture hashes and current scope, and reopens the goal if that proof no longer
+validates.
 
 ## What the gates enforce
 

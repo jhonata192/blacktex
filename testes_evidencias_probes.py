@@ -1,6 +1,5 @@
 """Testes das portas: evidencias + probes (TDD)."""
 import sys, os, sqlite3, tempfile, time
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.evidencias import LojaEvidencias
 from blackex_artex import probes as P
@@ -68,10 +67,29 @@ def test_sqli_confirmado_com_erro_e_reproducao():
     v = "123"
     quebra = (500, "SQL syntax error near '''")
     mapa = {v: (200, "lista de itens"), v + "'": quebra, v + "||'": (200, "lista de itens")}
-    sender, calls = _sender_falso(mapa)
+    sender, _ = _sender_falso(mapa)
     r = P.verify_sqli(sender, v, max_requests=8)
     assert r.verdicto == "confirmed", r
     assert r.requests_enviados >= 4  # baseline+quebra+reparo+quebra2
+
+
+def test_sqli_proof_ids_exclude_baseline_and_keep_reproduced_payloads():
+    calls = {"n": 0}
+    values = {
+        "123": (200, "lista de itens"),
+        "123'": (500, "SQL syntax error near quote"),
+        "123'||'": (200, "lista de itens"),
+    }
+
+    def sender(valor, lugar):
+        calls["n"] += 1
+        status, body = values.get(valor, (200, "lista de itens"))
+        return P.Resposta(status, body, troca_id=calls["n"])
+
+    result = P.verify_sqli(sender, "123", max_requests=8)
+
+    assert result.verdicto == "confirmed"
+    assert result.evidencia_ids == [2, 4]
 
 
 def test_sqli_preservante_restaura_original():
@@ -80,7 +98,8 @@ def test_sqli_preservante_restaura_original():
             v + "'||'": (200, "perfil do usuario"), v + "''": (200, "perfil do usuario")}
     sender, _ = _sender_falso(mapa)
     r = P.verify_sqli(sender, v, max_requests=8)
-    assert r.verdicto == "confirmed", r
+    assert r.verdicto == "likely", r
+    assert not r.evidencia_ids
 
 
 def test_sqli_bloqueio_e_filtered():
@@ -101,16 +120,32 @@ def test_sqli_sem_diferenca_e_not_detected():
 
 def test_timing_confirmado_com_delay_real():
     v = "9"
-    teimoso = {"n": 0}
     def sender(valor, lugar):
-        teimoso["n"] += 1
         if "SLEEP" in valor:
-            time.sleep(0.12)  # 120ms de "delay"
+            time.sleep(1.05)
             return P.Resposta(200, "ok")
         return P.Resposta(200, "ok")
-    r = P.verify_timing(sender, v, delay_s=0.1, max_requests=10)
+    r = P.verify_timing(sender, v, delay_s=1, max_requests=10)
     assert r.verdicto == "confirmed", r
     assert "mysql_sleep" in r.tecnica
+
+
+def test_timing_rejects_invalid_delay_without_sending_requests():
+    calls = []
+    result = P.verify_timing(
+        lambda value, place: calls.append((value, place)) or P.Resposta(200, "ok"),
+        "1", delay_s=-1)
+
+    assert result.verdicto == "error"
+    assert not calls
+
+
+def test_timing_does_not_call_server_error_a_valid_negative():
+    result = P.verify_timing(
+        lambda _value, _place: P.Resposta(500, "internal error"), "1", delay_s=1)
+
+    assert result.verdicto == "error"
+    assert "baseline" in result.motivo
 
 
 def test_batch_probe_deteccao_de_diferencas():

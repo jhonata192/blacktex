@@ -1510,7 +1510,7 @@ _PYTHON_INTERPRETER_RE = re.compile(r"^python[\d.]*w?(\.exe)?$")
 # Console-script entry points this project ships (pyproject.toml [project.scripts]).
 # argv[1] is matched against exact names, not ``startswith("blackex")``: with a bare
 # interpreter argv[0], argv[1] can be ANY user script ("blackex-notes.py").
-_BLACKEX_CONSOLE_SCRIPT_NAMES = frozenset({"blackex", "blackex", "blackex-acp"})
+_BLACKEX_CONSOLE_SCRIPT_NAMES = frozenset({"blackex", "blackex-acp"})
 
 
 def _is_blackex_argv(argv: list) -> bool:

@@ -1,0 +1,37 @@
+{
+  "description": "Liga uma ou várias trocas capturadas ao achado. Lotes retornam attached e failed por ID. proof/verification só confirma com IDs promovidos por um veredito confirmed do verifier, PoC, host autorizado e hashes íntegros; baseline/supporting não provam.",
+  "name": "blackex_attach_evidence",
+  "parameters": {
+    "properties": {
+      "achado_id": {
+        "type": "integer"
+      },
+      "nota": {
+        "type": "string"
+      },
+      "role": {
+        "enum": [
+          "baseline",
+          "proof",
+          "verification",
+          "supporting"
+        ],
+        "type": "string"
+      },
+      "troca_id": {
+        "type": "integer"
+      },
+      "troca_ids": {
+        "items": {
+          "type": "integer"
+        },
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "achado_id"
+    ],
+    "type": "object"
+  }
+}

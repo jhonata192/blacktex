@@ -1,6 +1,5 @@
 """Testes do arsenal profundo: 114 classes, o registry, a execução."""
 import sys, os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.ataques import CLASSES, classes_disponiveis, executar_classe
 

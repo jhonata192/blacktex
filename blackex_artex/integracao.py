@@ -34,8 +34,10 @@ class BlackexRuntime:
     def tool_grafo_overview(self) -> str:
         return json.dumps(self.grafo.overview(), ensure_ascii=False)
 
-    def tool_add_intent(self, goal_id: int, titulo: str) -> str:
-        return json.dumps({"intent_id": self.grafo.add_intent(goal_id, titulo)})
+    def tool_add_intent(self, goal_id: int, titulo: str,
+                        not_before: float | None = None) -> str:
+        return json.dumps({"intent_id": self.grafo.add_intent(
+            goal_id, titulo, not_before=not_before)})
 
     def tool_record_fact(self, intent_id: int, texto: str, source: str = "worker") -> str:
         return json.dumps({"fato_id": self.grafo.record_fact(intent_id, texto, source)})
@@ -57,7 +59,7 @@ class BlackexRuntime:
         executor local (testes/stub)."""
         if executar is None:
             from .especialistas import construir_despachante
-            executar = construir_despachante(parent_agent)
+            executar = construir_despachante(parent_agent, especialista)
         return json.dumps(self.orquestrador.task(especialista, alvo, objetivo, executar))
 
     def tool_opplan_add(self, titulo: str, depende_de: str = "") -> str:

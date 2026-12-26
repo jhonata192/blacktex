@@ -22,9 +22,13 @@ import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.error import HTTPError, URLError
+
+if TYPE_CHECKING:
+    from blackex_artex.egresso import Governador
 
 _REG_TIPOS_DNS = ("A", "AAAA", "CNAME", "MX", "NS", "TXT")
 
@@ -44,7 +48,7 @@ def _checar_escopo(host: str) -> None:
             f"Blocked by hook: alvo em deny no escopo: {host}.")
 
 
-def _governador() -> "Governador":
+def _governador() -> Governador:
     from blackex_artex.egresso import Governador
     global _GOV
     if _GOV is None:
@@ -61,7 +65,7 @@ def _loja():
     return LojaEvidencias(_db(), Path(_db()).parent / "evidencias")
 
 
-from pathlib import Path  # noqa: E402  (usado acima no import tardio)
+from pathlib import Path
 
 
 # ------------------------------------------------------------------ DNS
@@ -72,12 +76,10 @@ def _dns_registros(host: str, tipos: tuple = _REG_TIPOS_DNS) -> dict:
         infos = socket.getaddrinfo(host, None)
     except Exception as e:
         return {"erro": str(e)}
-    ips, nomes = [], []
+    ips = []
     for fam, _, _, _, sa in infos:
         v = sa[0]
-        if fam == socket.AF_INET and v not in ips:
-            ips.append(v)
-        elif fam == socket.AF_INET6 and v not in ips:
+        if isinstance(v, str) and fam in (socket.AF_INET, socket.AF_INET6) and v not in ips:
             ips.append(v)
     saida["A/AAAA"] = ips
     if tipos != ("A",):
@@ -86,7 +88,8 @@ def _dns_registros(host: str, tipos: tuple = _REG_TIPOS_DNS) -> dict:
             for t in ("CNAME", "MX", "NS", "TXT"):
                 if t in tipos:
                     r = subprocess.run(["dig", "+short", t, host],
-                                       capture_output=True, text=True, timeout=5)
+                                       capture_output=True, text=True, timeout=5,
+                                       check=False)
                     vals = [l.strip() for l in (r.stdout or "").splitlines() if l.strip()]
                     if vals:
                         saida[t] = vals[:20]
@@ -102,8 +105,19 @@ def _http(method: str, url: str, headers: dict | None = None,
     for k, v in (headers or {}).items():
         req.add_header(k, v)
     t0 = time.monotonic()
+
+    class ScopeRedirectHandler(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            host = urlsplit(newurl).hostname or ""
+            try:
+                _checar_escopo(host)
+            except ForaDoEscopo:
+                return None
+            return super().redirect_request(
+                req, fp, code, msg, headers, newurl)
+
     try:
-        with urlopen(req, timeout=timeout) as r:
+        with build_opener(ScopeRedirectHandler).open(req, timeout=timeout) as r:
             corpo = r.read(200_000).decode("utf-8", "replace")
             status, hdrs = r.status, dict(r.headers)
     except HTTPError as e:
@@ -150,7 +164,9 @@ def port_scan(host: str, portas: tuple = _PORTAS_COMUNS,
     gov = _governador()
     abertas: list[int] = []
     with ThreadPoolExecutor(max_workers=max_workers) as ex:
-        futs = {ex.submit(_porta_aberta, host, p): p for p in portas}
+        futs = {ex.submit(gov.chamar, f"tcp://{host}:{p}",
+                          lambda _url, port: _porta_aberta(host, port), p): p
+                for p in portas}
         for f in as_completed(futs):
             if f.result():
                 abertas.append(futs[f])

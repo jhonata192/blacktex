@@ -1,0 +1,21 @@
+{
+  "description": "O arsenal profundo: 114 classes de ataque em 18 categorias (sqli/rce/xss/ssrf/auth/cms/cloud/logic/net...). classe='all' lista o inventário; classe='union_sql' executa a classe real contra o alvo com evidência.",
+  "name": "blackex_ataque",
+  "parameters": {
+    "properties": {
+      "alvo": {
+        "type": "string"
+      },
+      "classe": {
+        "type": "string"
+      },
+      "timeout": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "alvo"
+    ],
+    "type": "object"
+  }
+}

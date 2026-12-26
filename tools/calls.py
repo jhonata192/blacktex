@@ -76,6 +76,11 @@ _AGENT_LOOP_TOOLS = {"todo_list", "memory", "session_search", "delegate_task"}
 
 _READ_SEARCH_TOOLS = {"read_file", "search_files"}
 
+_GATE_FAILURE_CLOSED_TOOLS = {
+    "terminal", "process_manage", "browser_exec", "browser_cdp",
+    "browser_dialog", "browser_vault", "web_search", "web_extract",
+}
+
 
 def _tool_result_observer_fields(tool_name: str, result: Any) -> tuple[str, Optional[str], Optional[str]]:
     """Derive (status, error_type, error_message) from a tool result for observer hooks."""
@@ -275,6 +280,11 @@ def _pre_dispatch_guards(function_name: str, function_args: dict[str, Any], skip
             return function_args, (json.dumps({"error": block}, ensure_ascii=False), "blackex_gate", block)
     except Exception as _gate_err:  # gate indisponivel nunca abre o circuito
         logger.debug("blackex gate error: %s", _gate_err)
+        if function_name.startswith("blackex_") or function_name in _GATE_FAILURE_CLOSED_TOOLS:
+            block = "Blocked by hook: Blackex gate indisponível; chamada externa bloqueada."
+            return function_args, (
+                json.dumps({"error": block}, ensure_ascii=False),
+                "blackex_gate_unavailable", block)
     # pre_tool_call fires exactly once per execution: one invoke_hook pass yields
     # both the block message and modified args. skip=True: caller already fired it.
     if not skip_pre_tool_call_hook:

@@ -1,0 +1,26 @@
+{
+  "description": "O executor genérico de ataque: QUALQUER ataque que o operador pedir, mesmo fora das 202 classes. O agente monta as requests (método/path/headers/corpo) e a tool executa com evidência no grafo. Gate deny aplicado. Teto: 50 requests por chamada.",
+  "name": "blackex_ataque_custom",
+  "parameters": {
+    "properties": {
+      "alvo": {
+        "type": "string"
+      },
+      "objetivo": {
+        "type": "string"
+      },
+      "requests": {
+        "description": "as requests em JSON: [{metodo,path,headers,corpo}...]",
+        "type": "string"
+      },
+      "timeout": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "alvo",
+      "requests"
+    ],
+    "type": "object"
+  }
+}

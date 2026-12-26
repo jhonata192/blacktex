@@ -1,6 +1,5 @@
 """Testes dos extras do ARTEX: oob listener, enrich, wire, telemetry."""
 import sys, os, tempfile, sqlite3, json, threading, time
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.extras import (ListenerOOB, Enricher, http_chunked,
                                   variantes_waf, Telemetria)
@@ -55,7 +54,7 @@ def test_oob_probe_integra_listener():
     """o oob_probe aponta pro listener local: o loop fecha."""
     d = tempfile.mkdtemp()
     l = ListenerOOB(os.path.join(d, "g.db"))
-    porta_l = l.start()
+    l.start()
     import blackex_artex.extras as X
     # o callback_host do probe aponta pro listener local
     token = "deadbeefcafe"

@@ -7,16 +7,19 @@ cada CONNECT.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import socket
 import sqlite3
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import cast
 from urllib.parse import urlsplit
 
 RECUSA = "Blocked by hook:"
+
+
+class _ProxyServer(ThreadingHTTPServer):
+    db_path: str
 
 
 class _ProxyHandler(BaseHTTPRequestHandler):
@@ -25,7 +28,8 @@ class _ProxyHandler(BaseHTTPRequestHandler):
     def _host_deny(self, host: str) -> bool:
         """O gate (deny) antes de tocar o alvo (a mesma decisao do grafo)."""
         try:
-            con = sqlite3.connect(str(self.server.db_path))
+            server = cast(_ProxyServer, self.server)
+            con = sqlite3.connect(server.db_path)
             r = con.execute(
                 "SELECT 1 FROM bx_escopo WHERE regra='deny' AND ? LIKE '%'||alvo||'%'",
                 (host,)).fetchone()
@@ -35,22 +39,19 @@ class _ProxyHandler(BaseHTTPRequestHandler):
             return False
 
     def _registrar(self, metodo, url, req_body, status, resp_headers, resp_body):
+        from .evidencias import LojaEvidencias
+
+        server = cast(_ProxyServer, self.server)
+        loja = LojaEvidencias(server.db_path, Path(server.db_path).parent / "evidencias")
         try:
-            con = sqlite3.connect(str(self.server.db_path))
-            host = urlsplit(url).hostname or ""
-            con.execute(
-                "INSERT INTO bx_trocas(metodo, url, host, req_headers, req_body,"
-                " status, resp_headers, resp_body, req_sha256, resp_sha256, criado_em)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (metodo, url, host, json.dumps(dict(self.headers) if self.headers else {}),
-                 req_body or b"", status, json.dumps(resp_headers),
-                 resp_body or b"",
-                 hashlib.sha256(req_body or b"").hexdigest(),
-                 hashlib.sha256(resp_body or b"").hexdigest(), time.time()))
-            con.commit()
-            con.close()
-        except Exception:
-            pass
+            loja.registrar_troca(
+                metodo, url, dict(self.headers) if self.headers else {},
+                req_body or b"", status, resp_headers, resp_body or b"",
+                capture_source="proxy_capture")
+        except (OSError, sqlite3.Error, TypeError, ValueError, RuntimeError) as e:
+            self.log_error("failed to persist exchange evidence: %s", e)
+        finally:
+            loja.con.close()
 
     def _encaminhar(self, url: str, corpo: bytes | None) -> None:
         from urllib.request import Request, urlopen
@@ -112,7 +113,12 @@ class ProxyDeTrafego:
         self.thread: threading.Thread | None = None
 
     def start(self) -> int:
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), _ProxyHandler)
+        from pathlib import Path
+        from blackex_artex.evidencias import LojaEvidencias
+
+        store = LojaEvidencias(self.db_path, Path(self.db_path).parent / "evidencias")
+        store.con.close()
+        self.httpd = _ProxyServer(("127.0.0.1", 0), _ProxyHandler)
         self.httpd.db_path = self.db_path
         self.thread = threading.Thread(target=self.httpd.serve_forever,
                                        daemon=True)

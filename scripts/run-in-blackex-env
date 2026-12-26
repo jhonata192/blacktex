@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Keep the checkout's documented Blackex environment entry point available.
+# The environment implementation is shared with the existing Hermes launcher.
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-in-hermes-env" "$@"

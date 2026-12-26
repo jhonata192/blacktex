@@ -20,8 +20,8 @@ from collections import deque
 
 CTX = ssl.create_default_context(); CTX.check_hostname = False; CTX.verify_mode = ssl.CERT_NONE
 UA = "Mozilla/5.0 (spa-api-recon spider)"
-SKIP_EXT = re.compile(r'\.(css|png|jpe?g|gif|svg|ico|woff2?|ttf|pdf|zip|mp4|webp|js)(\?|$)', re.I)
-API_HINT = re.compile(r'/(?:api|rest|service|ajax|action|do|rpc|graphql|v\d|admin|backend)\b', re.I)
+SKIP_EXT = re.compile(r'\.(css|png|jpe?g|gif|svg|ico|woff2?|ttf|pdf|zip|mp4|webp|js)(\?|$)', re.IGNORECASE)
+API_HINT = re.compile(r'/(?:api|rest|service|ajax|action|do|rpc|graphql|v\d|admin|backend)\b', re.IGNORECASE)
 
 def fetch(url, cookie):
     h = {"User-Agent": UA}
@@ -75,14 +75,14 @@ def main():
     os.makedirs(args.outdir, exist_ok=True)
     origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(base))
     inc = re.compile(args.include) if args.include else None
-    exc = re.compile(args.exclude, re.I) if args.exclude else None
+    exc = re.compile(args.exclude, re.IGNORECASE) if args.exclude else None
 
     seen, forms, inline, links = set(), {}, set(), set()
     q = deque([(base, 0)]); seen.add(base.split("#")[0])
     n = 0
     while q and n < args.max:
         url, d = q.popleft(); n += 1
-        html, ct = fetch(url, args.cookie)
+        html, _content_type = fetch(url, args.cookie)
         if args.delay: time.sleep(args.delay)
         if not html: continue
         p = Page()

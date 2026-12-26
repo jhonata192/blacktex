@@ -1,6 +1,5 @@
 """Testes do Hackbot: a memória que melhora com o uso e nunca piora."""
 import sys, os, tempfile
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from blackex_artex.hackbot import Hackbot
 from blackex_artex.memoria import MemoriaPreditiva

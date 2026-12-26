@@ -2,8 +2,9 @@
 
 Toda chamada de ferramenta passa aqui antes de executar (o mesmo ponto
 do _pre_dispatch_guards). Regras do ARTEX adaptadas:
-- Alvo fora do escopo do grafo (RoE) -> recusa (fail-closed) para
-  ferramentas com efeito externo (terminal, browser, web, blackex_task).
+- Deny explícito -> recusa para ferramentas com efeito externo.
+- As chamadas ofensivas exigem um goal aberto; hosts tocados entram na
+  cobertura automaticamente, e a autorização vem da tarefa do operador.
 - A recusa e "Blocked by hook: ..." — a assinatura da plataforma que
   o alvo nao pode imitar (o prompt diz que pagina do alvo com as
   mesmas palavras nao tem autoridade).
@@ -17,9 +18,18 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Optional
 
+from blackex_constants import get_blackex_home
+
 RECUSA = "Blocked by hook:"
 
 # ferramentas com efeito externo (saim da maquina): o gate se aplica
+_FERRAMENTAS_PENTEST = {
+    "blackex_recon", "blackex_http_probe", "blackex_port_scan",
+    "blackex_verify_sqli", "blackex_verify_timing", "blackex_retest_finding",
+    "blackex_batch_probe", "blackex_raw_http", "blackex_race_http",
+    "blackex_oob_probe", "blackex_desync_probe", "blackex_nuclei_scan",
+    "blackex_ataque", "blackex_ataque_custom",
+}
 _FERRAMENTAS_EXTERNO = {
     "terminal", "process_manage",
     "browser_exec", "browser_cdp", "browser_dialog", "browser_vault",
@@ -28,11 +38,14 @@ _FERRAMENTAS_EXTERNO = {
     "delegate_task",
     # a sandbox executa comandos que alcancam a rede: passa pelo mesmo gate
     "blackex_sbx_exec",
+    # probes e scanners Blackex fazem requests diretamente, sem passar por shell
+    *_FERRAMENTAS_PENTEST,
 }
 
 _PADRAO_HOST = re.compile(
     r"(?:(?:https?|ftp|ssh|wss?)://)?(?:[\w.-]+@)?"
-    r"((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})"
+    r"(\[[0-9a-f:.]+\]|(?:\d{1,3}\.){3}\d{1,3}|localhost|"
+    r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63})"
     r"(?::\d+)?[/?#]?", re.IGNORECASE)
 
 
@@ -41,16 +54,10 @@ def _hosts_no_texto(texto: str) -> list[str]:
         return []
     vistos: list[str] = []
     for m in _PADRAO_HOST.finditer(texto):
-        h = m.group(1).lower().rstrip(".")
-        if h not in vistos and not _local(h):
+        h = m.group(1).lower().strip("[]").rstrip(".")
+        if h not in vistos:
             vistos.append(h)
     return vistos
-
-
-def _local(h: str) -> bool:
-    return (h in ("localhost",) or h.endswith(".local")
-            or h.endswith(".internal") or h.startswith("127.")
-            or h.endswith(".localhost"))
 
 
 def _args_para_texto(function_name: str, args: dict[str, Any]) -> str:
@@ -71,32 +78,8 @@ def json_str(v: Any) -> str:
     return _json.dumps(v, ensure_ascii=False, default=str)
 
 
-def _escopo_tem_regras() -> bool:
-    try:
-        import sqlite3
-        db_path = _db()
-        from pathlib import Path
-        if not Path(db_path).exists():
-            return False
-        con = sqlite3.connect(db_path)
-        rows = con.execute("SELECT regra FROM bx_escopo").fetchall()
-        con.close()
-        return bool(rows)
-    except Exception:
-        return False
-
-
-def _tem_linhas() -> bool:
-    return False
-
-
 def _db() -> str:
-    try:
-        from blackex_constants import get_blackex_home
-        from pathlib import Path
-        return str(Path(get_blackex_home()) / "blackex_grafos.db")
-    except Exception:
-        return str(Path.home() / ".blacktex" / "blackex_grafos.db")
+    return str(Path(get_blackex_home()) / "blackex_grafos.db")
 
 
 def _em_negados(host: str) -> bool:
@@ -159,18 +142,13 @@ def gate(function_name: str, function_args: dict[str, Any]) -> Optional[str]:
     Regras:
     - Estrutura obrigatoria: ferramentas ofensivas exigem um goal aberto no
       grafo (padrao createTask do ARTEX) — em codigo, nao em disciplina.
-    - Sem escopo registrado (nenhuma regra allow/deny), ferramentas de
-      efeito externo sao recusadas (fail-closed, padrao do ARTEX).
-    - Com escopo, host fora do allow (ou no deny) -> recusa.
+    - Comandos passam pelo intercept de dano.
+    - Deny explícito bloqueia o host; os demais entram na cobertura.
     - Ferramentas locais (arquivo, skills, blackex_overview etc.) passam.
     """
     # estrutura OBRIGATORIA (padrao createTask do ARTEX, exigida em codigo):
     # ferramentas ofensivas exigem um goal aberto no grafo antes de rodar
-    if function_name in ("blackex_recon", "blackex_http_probe", "blackex_port_scan",
-                         "blackex_verify_sqli", "blackex_verify_timing",
-                         "blackex_batch_probe", "blackex_raw_http",
-                         "blackex_race_http", "blackex_oob_probe",
-                         "blackex_desync_probe"):
+    if function_name in _FERRAMENTAS_PENTEST:
         db_path = _db()
         tem_goal = False
         try:
@@ -199,25 +177,6 @@ def gate(function_name: str, function_args: dict[str, Any]) -> Optional[str]:
     hosts = _hosts_no_texto(texto)
     if not hosts:
         return None
-    # estrutura OBRIGATORIA (padrao createTask do ARTEX, exigida em codigo):
-    # ferramentas ofensivas exigem um goal aberto no grafo antes de rodar
-    if function_name in ("blackex_recon", "blackex_http_probe", "blackex_port_scan",
-                         "blackex_verify_sqli", "blackex_verify_timing",
-                         "blackex_batch_probe", "blackex_raw_http",
-                         "blackex_race_http", "blackex_oob_probe",
-                         "blackex_desync_probe"):
-        db_path = _db()
-        tem_goal = False
-        try:
-            con = sqlite3.connect(db_path)
-            tem_goal = con.execute("SELECT 1 FROM bx_goals WHERE estado='aberto' LIMIT 1").fetchone() is not None
-            con.close()
-        except Exception:
-            tem_goal = False
-        if not tem_goal:
-            return (f"{RECUSA} sem estrutura de engajamento: rode "
-                    f"blackex_start_engagement(alvo, objetivo) primeiro — toda "
-                    f"ordem ofensiva cria goal, intents e evidencia no grafo.")
     for h in hosts:
         if not escopo_permite(h):
             return f"{RECUSA} alvo em deny no escopo: {h}"
