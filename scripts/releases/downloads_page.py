@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from scripts.releases import r2, semver, stable, versioning
 
-DEFAULT_REPO = "ohackercego/blackex"
+DEFAULT_REPO = "ohackercego/blacktex"
 
 _ASSET_RE = re.compile(
     r"^(?P<app>BlackexBundled|BlackexLight)-(?P<version>[^-]+)"

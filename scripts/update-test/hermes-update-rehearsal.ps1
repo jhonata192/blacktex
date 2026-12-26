@@ -61,8 +61,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
-$OfficialHttps = 'https://github.com/ohackercego/blackex.git'
-$OfficialSsh = 'git@github.com:ohackercego/blackex.git'
+$OfficialHttps = 'https://github.com/ohackercego/blacktex.git'
+$OfficialSsh = 'git@github.com:ohackercego/blacktex.git'
 # Diff-area cap pre sets while the snapshot is alive (post restores the original).
 $ShadowStorageMax = [UInt64]128GB
 
