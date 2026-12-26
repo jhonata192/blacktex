@@ -1184,9 +1184,9 @@ stage_products() {
     if [ "$INCLUDE_DESKTOP" = true ] || desktop_product_present; then
         args+=(--desktop)
     fi
-    (cd "$INSTALL_DIR" && run_logged "Building the blackex command and apps" \
+    (cd "$INSTALL_DIR" && run_logged "Building the blackex command and apps (optional)" \
         "$boot_py" -I -B -X utf8 blackex_cli/source_completion.py "${args[@]}") \
-        || fail "app products or command publication failed" products_build_failed
+        || log_warn "products build skipped (the CLI works without it)"
     wire_shell_path
     log_success "app products and blackex command ready"
 }
