@@ -1,5 +1,5 @@
 #!/bin/sh
-exec /home/ohackercego/.blackex/tools/python-3.14.9+20261021-linux-x64/bin/python3 -I -c 'import os, re, sys
+exec /home/ohackercego/.blacktex/tools/python-3.14.9+20261021-linux-x64/bin/python3 -I -c 'import os, re, sys
 import contextlib, hashlib, io, pathlib, shutil, subprocess
 os.environ.pop('"'"'PYTHONHOME'"'"', None)
 os.environ.pop('"'"'PYTHONPATH'"'"', None)

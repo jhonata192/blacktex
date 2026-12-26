@@ -1,4 +1,4 @@
-# Blackex Agent - Development Guide
+# Blacktex Agent - Development Guide
 
 Read each area's auto-loaded `AGENTS.md` before editing. `scripts/check`: 12k chars here,
 30k per chain. Long form: `apps/docs/content/en/developer-guide/`.
@@ -25,7 +25,7 @@ One core serves CLI, TUI, Desktop, web, ACP and messaging. Extend via plugins an
 
 A change to the stock system prompt or `tools[]` fails `tests/ci/test_prompt_surface.py` until
 `scripts/ci/prompt_surface.py render` is committed with it, and that snapshot
-(`tests/fixtures/prompt_surface/`) needs a blackex-core approval to merge.
+(`tests/fixtures/prompt_surface/`) needs a blacktex-core approval to merge.
 
 ## Contribution rubric
 
@@ -75,18 +75,18 @@ fixes are in `scripts/code_health/config.py`; `# noqa` does not waive a finding,
 The filesystem is canonical. Load-bearing entry points:
 
 ```
-blackex/
+blacktex/
 ├── run_agent.py          # AIAgent facade; the turn loop lives in agent/turn_*.py
-├── cli.py                # BlackexCLI (REPL, slash dispatch) + blackex_cli/cli_*_mixin.py
+├── cli.py                # BlacktexCLI (REPL, slash dispatch) + blacktex_cli/cli_*_mixin.py
 ├── persistence/          # storage interface and its sqlite/ backend
-├── blackex_constants.py   # get_blackex_home(), display_blackex_home() — profile-aware paths
+├── blacktex_constants.py   # get_blacktex_home(), display_blacktex_home() — profile-aware paths
 ├── scripts/              # check, run_tests.sh, code_health/, ci/
 ├── evals/                # live-model A/B and probe harnesses
 └── apps/docs/            # Fumadocs docs app
 ```
 
-**User state:** `~/.blackex/config.yaml` (settings), `.env` (secrets only), `logs/` (`blackex logs`);
-all profile-aware via `get_blackex_home()`.
+**User state:** `~/.blacktex/config.yaml` (settings), `.env` (secrets only), `logs/` (`blacktex logs`);
+all profile-aware via `get_blacktex_home()`.
 
 ### Packages and Python shape
 
@@ -105,7 +105,7 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
 - **Size and complexity are ratcheted per unit:** new functions CC ≤ 20, ≤ 300 lines, nesting ≤ 6;
   files ≤ 2,000 lines; units already over may only go down (move code into `<stem>/`).
 - **Shape:** code imports on 3.11 (no PEP 695 syntax); import has no side effect but tool registration
-  and `blackex_constants`' retired-profile-home audit hook (no I/O, threads, config or env reads); input is parsed where it enters into a frozen dataclass, `Enum`,
+  and `blacktex_constants`' retired-profile-home audit hook (no I/O, threads, config or env reads); input is parsed where it enters into a frozen dataclass, `Enum`,
   `Literal` or the area's wire model (Pydantic in `tui_gateway`); one return shape per function;
   dispatch by table, not `if name ==` ladders; collaborators are objects, not mixins; no module
   constant kept only for tests to patch.
@@ -117,9 +117,9 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
 - **No defensive clutter:** no wrappers or `try/except: pass` around code that cannot fail, no flags
   nobody sets, no dead code wired in without E2E proof. Comments keep the WHY, cut the WHAT.
 - **Never infer process identity from argv substrings;** use
-  `gateway.status.looks_like_gateway_command_line` / `blackex_cli.update_cmd._blackex_holder_subcommand`
+  `gateway.status.looks_like_gateway_command_line` / `blacktex_cli.update_cmd._blacktex_holder_subcommand`
   (HX003).
-- **Never hardcode `~/.blackex`:** `get_blackex_home()` for paths, `display_blackex_home()` for text
+- **Never hardcode `~/.blacktex`:** `get_blacktex_home()` for paths, `display_blacktex_home()` for text
   (HX001). `_get_profiles_root()` is HOME-anchored on purpose.
 - **One process serves many profiles.** Code that runs outside a turn (boot probes, eviction,
   tickers, deferred callbacks, RPC methods, thread hops, child spawns) binds the owning profile scope
@@ -127,16 +127,16 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
   unbound read is a silent default-profile leak. Binding points and seams: `gateway/AGENTS.md`
   § Profile scope (HX002/HX004/HX005/HX012, PS-P05/P06).
 - **state.db only via `persistence_assembly`** (`persistence/AGENTS.md`).
-- **Machine facts and executable lookup go through `blackex_platform`.**
+- **Machine facts and executable lookup go through `blacktex_platform`.**
 - **Dependencies carry upper bounds** (`>=floor,<next_major`; git URLs and Actions pinned to a SHA);
-  after editing `pyproject.toml` run `blackex pm lock` and commit `uv.lock`; never mutate a Blackex
+  after editing `pyproject.toml` run `blacktex pm lock` and commit `uv.lock`; never mutate a Blacktex
   environment with raw pip/uv.
 - **TypeScript (desktop, TUI):** feature-owned nanostores over threaded state, thin route roots,
   narrow hooks and colocated action modules, `interface` for props and shared shapes, table-driven
   dispatch over condition ladders; desktop keeps routes in `src/app`, atoms in `src/store`, pure
   helpers in `src/lib`.
 - **Don't add core/plugin crossings:** core never imports a specific bundled plugin, and plugins
-  use only the published plugin API (`blackex_cli/data/plugin_api.json`, `ctx`). Existing crossings
+  use only the published plugin API (`blacktex_cli/data/plugin_api.json`, `ctx`). Existing crossings
   are baselined; `scripts/boundary_lint.py` fails the test suite (not `scripts/check`) on new ones.
 - **A new config key or slash command ships with its docs** (`tests/ci/test_docs_drift.py`).
 - **Commits and PRs:** rebase onto `main` before merging (a squash from a stale branch silently
@@ -144,28 +144,28 @@ per variant and a name → variant table (`terminal_backends/`, its table still 
 - **Tests:** always `scripts/run_tests.sh`, never bare `pytest`; behaviour contracts (and
   Hypothesis for property/stateful contracts), never change-detectors or source-reading tests;
   OS-specific code runs on that OS via `@pytest.mark.platforms(...)`, never by faking
-  `sys.platform`; never write to `~/.blackex/`.
+  `sys.platform`; never write to `~/.blacktex/`.
 
 ## Routing Table
 
 | Area | Read | Covers |
 |---|---|---|
 | `run_agent.py`, `agent/` | `agent/AGENTS.md` | turn phases, message-flow invariants, compression, model/aux resolution, i18n |
-| `cli.py`, `blackex_cli/` | `blackex_cli/AGENTS.md` | CLI mixins, slash registry, config system, skins, `blackex update`, profiles / multiplex |
+| `cli.py`, `blacktex_cli/` | `blacktex_cli/AGENTS.md` | CLI mixins, slash registry, config system, skins, `blacktex update`, profiles / multiplex |
 | `gateway/` | `gateway/AGENTS.md` | adapters, message guards, streaming, notifications, token locks, § Profile scope |
 | `plugins/platforms/` new adapter | `gateway/platforms/ADDING_A_PLATFORM.md` | step-by-step adapter guide |
 | `tools/` | `tools/AGENTS.md` | adding tools, registry, toolsets, delegation, session-scoped surface tools |
-| `plugins/`, `blackex_cli/plugins*.py` | `plugins/AGENTS.md` | plugin kinds, native compat contract, in-tree policy, boundary lint |
+| `plugins/`, `blacktex_cli/plugins*.py` | `plugins/AGENTS.md` | plugin kinds, native compat contract, in-tree policy, boundary lint |
 | `plugin-catalog/` | `plugin-catalog/README.md` | catalog admission rules (mirrored in the developer guide; keep identical) |
 | `tui_gateway/`, `ui-tui/` | `tui_gateway/AGENTS.md` | process model, JSON-RPC transport, slash flow |
-| `web/`, `blackex_cli/web_routers/` | `web/AGENTS.md` | dashboard embeds the real TUI |
+| `web/`, `blacktex_cli/web_routers/` | `web/AGENTS.md` | dashboard embeds the real TUI |
 | `apps/desktop/` | `apps/desktop/AGENTS.md`, `apps/desktop/src/AGENTS.md` | state authority, gateway backend contract, slash palette, Bot Mode |
 | `skills/`, `optional-skills/`, `agent/curator*.py` | `skills/AGENTS.md` | frontmatter, authoring standards, curator |
 | `cron/`, kanban | `cron/AGENTS.md` | scheduler invariants, job fields, kanban dispatcher |
 | `tests/` | `tests/AGENTS.md` | runner, placement, Hypothesis, OS markers, `wine2e`, banned shapes |
 | `pm/`, `pyproject.toml` | `pm/AGENTS.md` | pinning policy, PM-owned environments, release-age rule |
-| `blackex_platform/` | `blackex_platform/AGENTS.md` | host facts, resolvers |
+| `blacktex_platform/` | `blacktex_platform/AGENTS.md` | host facts, resolvers |
 | `acp_adapter/` | `apps/docs/content/en/developer-guide/acp-internals.md` | ACP server for editors |
 | `providers/` | `providers/README.md` | `ProviderProfile` registry and ABC |
 
-PR workflow: `CONTRIBUTING.md` (maintainers: the `blackex-dev` skill, not shipped here).
+PR workflow: `CONTRIBUTING.md` (maintainers: the `blacktex-dev` skill, not shipped here).

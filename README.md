@@ -1,4 +1,4 @@
-# Blackex
+# Blacktex
 
 An autonomous pentesting agent. Give it a target and an objective, and it plans the work, executes it through specialist agents, records every exchange with the target as evidence, and only claims what it can prove with a reproduced PoC.
 
@@ -11,27 +11,27 @@ The offensive doctrine lives in the agent's soul (SOUL.md, role prompts, 347 ski
 **Option 1: the install script.** Clones the repo, creates a venv, installs dependencies, and walks you through setup:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ohackercego/blackex/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ohackercego/blacktex/main/scripts/install.sh | bash
 ```
 
 Or, if you prefer to inspect it first:
 
 ```bash
-git clone https://github.com/ohackercego/blackex.git
-cd blackex
+git clone https://github.com/ohackercego/blacktex.git
+cd blacktex
 bash scripts/install.sh
 ```
 
 **Option 2: manual.** Python 3.13+ required.
 
 ```bash
-git clone https://github.com/ohackercego/blackex.git
-cd blackex
+git clone https://github.com/ohackercego/blacktex.git
+cd blacktex
 pip install -e .
-blackex setup
+blacktex setup
 ```
 
-`blackex setup` asks what it needs (model, keys, channels) and finishes the configuration. Run `blackex` to chat in the terminal, or `blackex gateway` to connect Telegram, Discord, WhatsApp, Slack, Signal, Email and more. The 43 offensive tools are in the toolset on every platform.
+`blacktex setup` asks what it needs (model, keys, channels) and finishes the configuration. Run `blacktex` to chat in the terminal, or `blacktex gateway` to connect Telegram, Discord, WhatsApp, Slack, Signal, Email and more. The 43 offensive tools are in the toolset on every platform.
 
 ## How an engagement works
 
@@ -39,7 +39,7 @@ Every offensive order creates the structure first: a goal in the graph, the oper
 
 The engagement does not live in your chat turns. It runs in a daemon, governed by a token budget, and ends when the goal is proven, the budget runs out (with a wrap-up round that reports what was proven), or a plateau is reached: three dispatches with nothing new in the graph means the surface is covered.
 
-You can steer a live engagement with `blackex_steer`: a new goal, an extra intent, or a stop. The daemon applies it on the next round and keeps the running work intact.
+You can steer a live engagement with `blacktex_steer`: a new goal, an extra intent, or a stop. The daemon applies it on the next round and keeps the running work intact.
 
 ## The doctrine
 
@@ -47,37 +47,37 @@ Observation is not classification. What the agent saw is fact; what it suspects 
 
 ## Tools
 
-43 `blackex_*` tools in the core toolset of every platform:
+43 `blacktex_*` tools in the core toolset of every platform:
 
 | Tool | What it does |
 | --- | --- |
-| `blackex_scope` | coverage: what you plan to test (deny rules block) |
-| `blackex_start_engagement` | mandatory meta-structure + engine in a background process |
-| `blackex_engagement_status` | the live daemon, goals, budget |
-| `blackex_steer` | change direction of a live engagement |
-| `blackex_recon` | DNS + port scan + HTTP fingerprint, with evidence |
-| `blackex_http_probe` | raw HTTP request with evidence capture |
-| `blackex_raw_http` | exact bytes on one TCP/TLS connection (smuggling, desync) |
-| `blackex_race_http` | N simultaneous requests for race conditions |
-| `blackex_oob_probe` | out-of-band detection with a unique token |
-| `blackex_desync_probe` | CL.TE / TE.CL / TE.TE decided in code |
-| `blackex_verify_sqli` / `blackex_verify_timing` | injection verdicts in code, not by reading the page |
-| `blackex_batch_probe` | batch probes with comparison |
-| `blackex_record_exchange` / `blackex_attach_evidence` | evidence tied to a finding |
-| `blackex_record_fact` / `blackex_report_finding` / `blackex_prove_goal` | write-back to both graphs |
-| `blackex_record_capability` / `blackex_upsert_hypothesis` | proven capabilities; hypotheses with non-convergence signal |
-| `blackex_lease_status` / `blackex_release_lease` | mutation lease per host (never sleep) |
-| `blackex_unlocked_chains` / `blackex_chain_done` | chains computed from the graph |
-| `blackex_task` | dispatch a specialist |
-| `blackex_roe_create` / `blackex_authorized` | materialized RoE; authorization matrix |
-| `blackex_ct_expand` | passive discovery via Certificate Transparency |
-| `blackex_ask_operator` | ask the operator mid-run |
-| `blackex_report` | full deliverable: executive summary, severity matrix, evidence |
-| `blackex_overview` | read both graphs |
+| `blacktex_scope` | coverage: what you plan to test (deny rules block) |
+| `blacktex_start_engagement` | mandatory meta-structure + engine in a background process |
+| `blacktex_engagement_status` | the live daemon, goals, budget |
+| `blacktex_steer` | change direction of a live engagement |
+| `blacktex_recon` | DNS + port scan + HTTP fingerprint, with evidence |
+| `blacktex_http_probe` | raw HTTP request with evidence capture |
+| `blacktex_raw_http` | exact bytes on one TCP/TLS connection (smuggling, desync) |
+| `blacktex_race_http` | N simultaneous requests for race conditions |
+| `blacktex_oob_probe` | out-of-band detection with a unique token |
+| `blacktex_desync_probe` | CL.TE / TE.CL / TE.TE decided in code |
+| `blacktex_verify_sqli` / `blacktex_verify_timing` | injection verdicts in code, not by reading the page |
+| `blacktex_batch_probe` | batch probes with comparison |
+| `blacktex_record_exchange` / `blacktex_attach_evidence` | evidence tied to a finding |
+| `blacktex_record_fact` / `blacktex_report_finding` / `blacktex_prove_goal` | write-back to both graphs |
+| `blacktex_record_capability` / `blacktex_upsert_hypothesis` | proven capabilities; hypotheses with non-convergence signal |
+| `blacktex_lease_status` / `blacktex_release_lease` | mutation lease per host (never sleep) |
+| `blacktex_unlocked_chains` / `blacktex_chain_done` | chains computed from the graph |
+| `blacktex_task` | dispatch a specialist |
+| `blacktex_roe_create` / `blacktex_authorized` | materialized RoE; authorization matrix |
+| `blacktex_ct_expand` | passive discovery via Certificate Transparency |
+| `blacktex_ask_operator` | ask the operator mid-run |
+| `blacktex_report` | full deliverable: executive summary, severity matrix, evidence |
+| `blacktex_overview` | read both graphs |
 
 ## What the gates enforce
 
-Scope is coverage, not a barrier. The task you gave is the authorization; every touched host is registered automatically; only an explicit `deny` blocks, enforced at two levels (pre-dispatch gate and local check), including hosts inside sandbox commands. Destructive commands (`rm -rf`, `mkfs`, `DROP TABLE`) are refused before they run; undecidable commands reach you via `blackex_ask_operator`. Egress is metered per host with a token bucket and backoff. Sandbox commands run in an isolated daemon with a restricted PATH. The `llmpool` rotates LLM providers by priority and health, so a provider soft-block hands the work to the next profile and the daemon keeps running.
+Scope is coverage, not a barrier. The task you gave is the authorization; every touched host is registered automatically; only an explicit `deny` blocks, enforced at two levels (pre-dispatch gate and local check), including hosts inside sandbox commands. Destructive commands (`rm -rf`, `mkfs`, `DROP TABLE`) are refused before they run; undecidable commands reach you via `blacktex_ask_operator`. Egress is metered per host with a token bucket and backoff. Sandbox commands run in an isolated daemon with a restricted PATH. The `llmpool` rotates LLM providers by priority and health, so a provider soft-block hands the work to the next profile and the daemon keeps running.
 
 ## Tests
 
