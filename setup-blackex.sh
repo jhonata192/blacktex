@@ -106,7 +106,7 @@ uv_version="$(pin version)"
 py_version="$(pin version python | cut -d+ -f1 | cut -d. -f1,2)"
 [ -n "$uv_version" ] || { echo -e "${RED}✗${NC} no uv pin in pm/lock.json" >&2; exit 1; }
 
-store="${BLACKEX_RUNTIME_DIR:-$HOME/.blackex/tools}"
+store="${BLACKEX_RUNTIME_DIR:-${BLACKEX_HOME:-$HOME/.blacktex}/tools}"
 entry="$store/uv-$uv_version-$target"
 uv="$entry/uv"; [ "$os" = win32 ] && uv="$entry/uv.exe"
 
@@ -266,7 +266,7 @@ fi
 # Seed bundled skills into ~/.blackex/skills/
 # ============================================================================
 
-BLACKEX_SKILLS_DIR="${BLACKEX_HOME:-$HOME/.blackex}/skills"
+BLACKEX_SKILLS_DIR="${BLACKEX_HOME:-$HOME/.blacktex}/skills"
 mkdir -p "$BLACKEX_SKILLS_DIR"
 
 echo ""
